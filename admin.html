@@ -157,6 +157,12 @@
     </div>
   </div>
 
+  <div class="view" data-v="replays">
+    <div class="tiles" id="yTiles"></div>
+    <div class="card" style="margin-top:14px"><h3>YOUTUBE CONNECTION</h3><div id="yConn"></div><p class="note" id="yMsg"></p></div>
+    <div class="card" style="margin-top:14px"><h3>TRACKS PLAYED · NEWEST FIRST</h3><div id="yPlays"></div></div>
+  </div>
+
   <div class="view" data-v="system">
     <div class="card" style="margin-top:14px"><h3>BROWSER SOURCE LINKS</h3><div id="sLinks"></div></div>
     <div class="card" style="margin-top:14px"><h3>IF SOMETHING LOOKS WRONG IN STREAMLABS</h3>
@@ -190,7 +196,7 @@ async function autoMail() {
   } catch (e) {}
 }
 const KINDS = { physical: "Shipped item", digital: "Digital delivery", call: "Call / meeting", membership: "Membership", social: "Social shout", submission: "Free submission" };
-const TABS = [["ratings", "RATINGS"], ["board", "LEADERBOARD"], ["wheel", "PRIZE WHEEL"], ["pads", "SOUND PADS"], ["trooper", "APE"], ["system", "SYSTEM"]];
+const TABS = [["ratings", "RATINGS"], ["board", "LEADERBOARD"], ["wheel", "PRIZE WHEEL"], ["pads", "SOUND PADS"], ["trooper", "APE"], ["replays", "REPLAYS"], ["system", "SYSTEM"]];
 const colour = s => s >= 90 ? "var(--gold)" : s >= 75 ? "var(--green)" : s >= 60 ? "var(--orange)" : "var(--red)";
 const tierName = s => s >= 90 ? "ELITE" : s >= 75 ? "STRONG" : s >= 60 ? "GETTING THERE" : "KEEP WORKING";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));   // names come from the public: always escape
@@ -400,6 +406,43 @@ function draw() {
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.dataset.v === UI.tab));
   DRAW[UI.tab]();
 }
+
+/* ---------------- replays: after a stream, paid artists get a link to their spot in the YouTube replay ----------------
+   Everything runs by itself (functions nero-feed and nero-replay). This tab shows what happened and holds the one-time
+   YouTube connection. The Client secret typed here goes straight to the server and is never shown again. */
+const REPLAY_URL = "https://zlujvgqnvrhxrhkefgqr.supabase.co/functions/v1/nero-replay";
+let YT_NOTE = "";
+try { const m = location.hash.match(/yt=([^&]+)/); if (m) { const v = decodeURIComponent(m[1]); YT_NOTE = v === "ok" ? "YouTube is connected. Replay emails and chapters now run by themselves after every stream." : v; UI.tab = "replays"; history.replaceState(null, "", location.pathname); } } catch (e) {}
+async function replayApi(method, body) {
+  const r = await fetch(REPLAY_URL, { method, headers: { "content-type": "application/json", "x-rating-key": KEY }, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+  const j = await r.json(); if (!j.ok) throw new Error(j.error || "failed"); return j;
+}
+function drawReplays(j) {
+  const paid = j.plays.filter(p => ["skip", "superskip", "throne"].includes(p.tier) && !p.gave_up || p.emailed_at), sent = paid.filter(p => p.emailed_at), v = j.videos[0];
+  const tile = (a, n, b) => `<div class="tile"><small>${a}</small><div class="n">${n}</div><div class="s">${b}</div></div>`;
+  $("yTiles").innerHTML = tile("REPLAY EMAILS", j.enabled ? "ON" : "PAUSED", j.test ? "TEST MODE" : "skips, superskips, thrones") + tile("YOUTUBE", j.youtube === "connected" ? "LINKED" : "NOT YET", esc(j.youtube)) +
+    tile("EMAILED", sent.length, "of " + paid.length + " paid tracks logged") + tile("LATEST REPLAY", v ? fmtDay(new Date(v.start_at)) : "–", v ? (v.chapters_at ? "chapters added" : esc(v.chapters_why || "chapters pending")) : "none linked yet");
+  $("yConn").innerHTML = (j.youtube === "connected"
+    ? `<p class="note">Connected${j.connected_at ? " since " + fmtDay(new Date(j.connected_at)) : ""}. After each stream the replay is found, paid artists are emailed their timestamp link, and every track is added to the video description as a chapter.</p><button class="btn" id="yOff">DISCONNECT YOUTUBE</button> `
+    : `<p class="note">Not connected yet, so <b>nothing is sent</b>: finding the replay's exact start time and writing chapters both need one approval from Google. Song times are already being saved, so streams from now on are covered once this is done.<br><br>
+       In Google Cloud, the app's sign-in client must list this as its <b>Authorized redirect URI</b>:<br><b style="user-select:all;word-break:break-all">${esc(j.redirect)}</b></p>
+       <div class="filters" style="margin-top:8px"><input type="text" id="yId" placeholder="Client ID (ends in .apps.googleusercontent.com)" autocomplete="off" style="flex:1 1 320px;height:32px;border-radius:8px;border:1px solid var(--line);background:#070c09;color:var(--ink);padding:0 10px">
+       <input type="password" id="ySecret" placeholder="Client secret" autocomplete="off" style="flex:1 1 200px;height:32px;border-radius:8px;border:1px solid var(--line);background:#070c09;color:var(--ink);padding:0 10px">
+       <button class="btn on" id="yGo">CONNECT YOUTUBE</button></div>`) +
+    `<button class="btn" id="yToggle" style="margin-top:8px">${j.enabled ? "PAUSE REPLAY EMAILS" : "TURN REPLAY EMAILS ON"}</button>`;
+  $("yMsg").textContent = YT_NOTE;
+  const why = p => p.emailed_at ? "EMAILED" : p.gave_up ? "NOT SENT · " + (p.why || "") : !["skip", "superskip", "throne"].includes(p.tier) ? "free track · chapter only" : p.why ? "RETRYING · " + p.why : p.video_id ? "waiting for the stream to end" : "waiting for the replay";
+  $("yPlays").innerHTML = j.plays.length ? j.plays.map(p => `<div style="display:flex;gap:10px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line);flex-wrap:wrap">
+      <span style="color:var(--dim);flex:0 0 132px">${fmtDay(new Date(p.started_at))} ${fmtTime(new Date(p.started_at))}</span>
+      <span style="flex:0 0 78px;color:${p.tier === "standard" ? "var(--dim)" : "var(--gold)"}">${esc(p.tier.toUpperCase())}</span>
+      <span style="flex:1 1 220px;min-width:0"><b style="font-weight:400">${esc(p.song) || "(no title)"}</b> <i style="color:var(--dim)">${esc(p.name)}</i></span>
+      <span style="flex:1 1 200px;color:${p.emailed_at ? "var(--green)" : "var(--dim)"}">${esc(why(p))}</span>
+      ${p.link ? `<a class="btn" href="${esc(p.link)}" target="_blank" rel="noopener">OPEN</a>` : ""}</div>`).join("") : `<p class="note">No tracks logged yet. They appear here as you play them on stream.</p>`;
+  if ($("yGo")) $("yGo").onclick = async () => { try { const r = await replayApi("POST", { yt: { client_id: $("yId").value.trim(), client_secret: $("ySecret").value.trim() } }); location.href = r.url; } catch (e) { $("yMsg").textContent = e.message; } };
+  if ($("yOff")) $("yOff").onclick = async () => { if (!confirm("Disconnect YouTube? Replay emails and chapters stop until it is connected again.")) return; try { drawReplays(await replayApi("POST", { yt: { disconnect: true } })); } catch (e) { $("yMsg").textContent = e.message; } };
+  $("yToggle").onclick = async () => { try { drawReplays(await replayApi("POST", { enabled: !j.enabled })); } catch (e) { $("yMsg").textContent = e.message; } };
+}
+DRAW.replays = async () => { try { drawReplays(await replayApi("GET")); } catch (e) { $("yMsg").textContent = "Could not load: " + e.message; } };
 
 /* ---------------- events ---------------- */
 $("tabs").onclick = e => { const t = e.target.dataset.t; if (!t) return; UI.tab = t; try { localStorage.setItem("admin_tab", t); } catch (x) {} draw(); };

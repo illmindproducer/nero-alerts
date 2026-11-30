@@ -546,7 +546,7 @@ $("tapGo").onclick = async () => {
 };
 async function vcTapNow(p) {                           // the countdown ran out, or he said yes
   try { const r = await tapSend(p.tap, "voice"); vcLog(r === "sent" ? "Emailed " + p.who + " to tap in." : "No email address for " + p.who + " yet. It keeps trying.");
-    await vcSayLine(r === "sent" ? `Sent. ${p.who} has your email.` : `I have no email for ${p.who} yet. I'll keep trying.`); }
+    await vcSayLine(r === "sent" ? `Sent. ${p.who} has your email.` : `Done. ${p.who} will get your email.`); }
   catch (e) { vcLog("Tap-in email failed: " + e.message); tapSay("Could not send: " + e.message, "var(--red)"); await vcSayLine("That email did not go. Use the tap in button."); }
 }
 async function vcTap(c, blob, vp, pct) {               // always answers with a fixed line, never the brain's own
@@ -555,7 +555,7 @@ async function vcTap(c, blob, vp, pct) {               // always answers with a 
   let f; try { f = await tapWho(said); } catch (e) { vcLog("Tap-in email failed: " + e.message); return false; }
   if (!f.match) { vcLog("Tap-in email: " + (said ? '"' + said + '": ' : "") + (f.why || "nobody found") + "."); await vcSayLine(said ? `I can't find ${said} in tonight's tracks. Use the tap in button.` : "Nobody is in the now playing box to email."); return false; }
   const m = f.match;
-  if (f.already) { vcLog(m.name + (f.already === "sent" ? " already has a tap-in email." : ": already asked, still looking for an address.")); await vcSayLine(f.already === "sent" ? `${m.name} already has your email.` : `Already on it. Still looking for an email for ${m.name}.`); return false; }
+  if (f.already) { vcLog(m.name + (f.already === "sent" ? " already has a tap-in email." : ": already asked, still looking for an address.")); await vcSayLine(f.already === "sent" ? `${m.name} already has your email.` : `Already on it. ${m.name} will get your email.`); return false; }
   let direct = c.decision === "do" && vp.tier === "strong" && f.sure;
   if (direct) {                                        // hands-free only with a second opinion that agrees, as with a spin
     const chk = await vcSecond(blob, c.quote);

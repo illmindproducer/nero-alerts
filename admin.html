@@ -161,6 +161,7 @@
     <div class="tiles" id="yTiles"></div>
     <div class="card" style="margin-top:14px"><h3>YOUTUBE CONNECTION</h3><div id="yConn"></div><p class="note" id="yMsg"></p></div>
     <div class="card" style="margin-top:14px"><h3>TAP-IN EMAILS · NEWEST FIRST</h3><div id="yTaps"></div></div>
+    <div class="card" style="margin-top:14px"><h3>PAID 1 ON 1 CALLS · BOOKING EMAILS</h3><div id="yCalls"></div></div>
     <div class="card" style="margin-top:14px"><h3>TRACKS PLAYED · NEWEST FIRST</h3><div id="yPlays"></div></div>
   </div>
 
@@ -458,7 +459,20 @@ async function drawTaps() {
       : `<p class="note">None yet. On stream, say "Ape, email this artist so we can tap in", or use the TAP IN EMAIL button on the control page.</p>`;
   } catch (e) { $("yTaps").innerHTML = `<p class="note">Could not load: ${esc(e.message)}</p>`; }
 }
-DRAW.replays = async () => { drawTaps(); try { drawReplays(await replayApi("GET")); } catch (e) { $("yMsg").textContent = "Could not load: " + e.message; } };
+const CALL_URL = "https://zlujvgqnvrhxrhkefgqr.supabase.co/functions/v1/nero-callmail";
+async function drawCalls() {
+  try {
+    const j = await (await fetch(CALL_URL, { headers: { "x-rating-key": KEY }, cache: "no-store" })).json();
+    if (!j.ok) throw new Error(j.error || "failed");
+    const how = c => c.emailed_at ? "BOOKING LINK SENT " + fmtDay(new Date(c.emailed_at)) + (c.test ? " · test, went to you" : "") : c.gave_up ? "NOT SENT, WRITE TO THEM · " + (c.why || "") : "STILL TRYING · " + (c.why || "waiting");
+    $("yCalls").innerHTML = (j.link_ready ? "" : `<p class="note" style="color:var(--red)">No booking link is set, so nothing can be sent.</p>`) + (j.calls.length ? j.calls.map(c => `<div style="display:flex;gap:10px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line);flex-wrap:wrap">
+      <span style="color:var(--dim);flex:0 0 132px">${fmtDay(new Date(c.seen_at))} ${fmtTime(new Date(c.seen_at))}</span>
+      <span style="flex:1 1 220px;min-width:0"><b style="font-weight:400">${esc(c.name)}</b> <i style="color:var(--dim)">${esc(c.song)}</i></span>
+      <span style="flex:1 1 200px;color:${c.emailed_at ? "var(--green)" : c.gave_up ? "var(--red)" : "var(--gold)"}">${esc(how(c))}</span></div>`).join("")
+      : `<p class="note">None yet. When a track with the paid phone call add-on comes up on stream, the buyer is emailed your booking link and shows here.</p>`);
+  } catch (e) { $("yCalls").innerHTML = `<p class="note">Could not load: ${esc(e.message)}</p>`; }
+}
+DRAW.replays = async () => { drawTaps(); drawCalls(); try { drawReplays(await replayApi("GET")); } catch (e) { $("yMsg").textContent = "Could not load: " + e.message; } };
 
 /* ---------------- events ---------------- */
 $("tabs").onclick = e => { const t = e.target.dataset.t; if (!t) return; UI.tab = t; try { localStorage.setItem("admin_tab", t); } catch (x) {} draw(); };

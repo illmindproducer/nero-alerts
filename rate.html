@@ -144,6 +144,11 @@
     <button id="baTest" class="mini" style="width:100%;margin-top:8px">TEST THE CELEBRATION (nothing saved, nobody emailed)</button>
     <div id="baOut" style="margin-top:8px;font-size:12px;color:var(--dim);line-height:1.5">Gives the free illmind beat to whoever is in the NOW PLAYING box, no wheel needed: a full-screen gold celebration, then Chip's video. The winner is saved in ADMIN and emailed like a wheel win.</div>
   </div>
+  <div class="sfx">
+    <h2>TAP IN EMAIL</h2>
+    <button id="tapGo" class="mini" style="width:100%;height:46px;font-size:14px;letter-spacing:.04em">EMAIL THIS ARTIST: LET'S TAP IN</button>
+    <div id="tapOut" style="margin-top:8px;font-size:12px;color:var(--dim);line-height:1.5">Sends whoever is in the NOW PLAYING box a short email from you: "Let's tap in. I really liked what I heard on the stream." Or just say it: "Ape, email this artist so we can tap in."</div>
+  </div>
   <div class="sfx bud">
     <h2>AI BUDDY <span class="pill" id="budStatus">OFF</span></h2>
     <div id="vcPend" class="vcpend" style="display:none"><b id="vcPendT"></b><span id="vcPendS"></span><div class="two"><button class="mini" id="vcYes">YES, SPIN</button><button class="mini shut" id="vcNo">CANCEL</button></div></div>
@@ -373,6 +378,7 @@ function budContextBase() {
   let c = nero ? `Now playing on Nero: "${nero.song}" by ${nero.name}${nero.tier && nero.tier !== "standard" ? " (paid " + nero.tier + ")" : ""}.` : "Nothing is playing on Nero right now.";
   const sc = Object.entries(S.scores).filter(([, v]) => typeof v === "number").map(([k, v]) => `${k} ${v}`);
   if (sc.length) c += ` illmind's rating so far: ${sc.join(", ")}${typeof S.overall === "number" ? ", overall " + S.overall : ""}.`;
+  if (VC.on && TAP.artists.length) c += " Artists whose tracks came up tonight, newest first (if he asks for a tap-in email, give the name spelled exactly as here): " + TAP.artists.slice(0, 20).map(a => String(a.name).slice(0, 40)).join("; ") + ".";
   return c;
 }
 async function budSpeak(j) {                           // hand a finished line to the overlay, and stop listening while it talks
@@ -498,6 +504,79 @@ for (const [id, key, show] of [["budDial", "bud_dial", "budDialN"], ["budName", 
   $(id).addEventListener("input", e => { if (show) $(show).textContent = e.target.value; try { localStorage.setItem(key, e.target.value); } catch (x) {} });
 }
 
+/* ---------------- TAP IN EMAIL: illmind likes a track and wants to connect with the artist ----------------
+   One short email from him: "Let's tap in. I really liked what I heard on the stream." Sent by nero-tapin, which only ever
+   picks from artists whose tracks came up tonight and finds their address in the Nero fan list. No address yet: it keeps
+   trying for 4 days and tells him if it cannot. Two ways to ask: the button (two taps, like a spin), or out loud
+   ("Ape, email this artist so we can tap in" / "Ape, email Jane Doe so we can tap in"). By voice it is treated like a
+   real spin: with a strong voice match, a clear name and a second opinion it counts down and "cancel" stops it;
+   anything less and Ape asks for a spoken yes first. */
+const TAP_URL = "https://zlujvgqnvrhxrhkefgqr.supabase.co/functions/v1/nero-tapin";
+const TAP = { artists: [], at: 0, key: "", armed: 0, busy: false };
+const tapSay = (t, c) => { $("tapOut").textContent = t; $("tapOut").style.color = c || "var(--dim)"; };
+async function tapPost(body) {
+  const j = await (await fetch(TAP_URL, { method: "POST", headers: { "content-type": "application/json", "x-rating-key": KEY }, body: JSON.stringify({ tapin: body }) })).json();
+  if (!j.ok) throw new Error(j.error || "failed"); return j;
+}
+async function tapList() {                             // tonight's artists, so Ape can spell a name he hears: fetched when the song changes
+  const k = nero ? nero.id : "", now = Date.now();
+  if (!KEY || now - TAP.at < 20000 || (k === TAP.key && now - TAP.at < 300000)) return;
+  TAP.key = k; TAP.at = now;
+  try { TAP.artists = (await tapPost({ list: true })).artists || []; } catch (e) {}
+}
+const tapWho = said => tapPost({ name: said || $("artist").value.trim(), sub: S.songId || (nero && nero.id) || "" });   // no name said = whoever is in NOW PLAYING
+async function tapSend(m, via) {                       // returns "sent" or "queued"
+  const j = await tapPost({ sub: m.sub, send: true, via });
+  if (j.sent) { tapSay("Sent. " + m.name + " has your tap-in email.", "var(--green)"); return "sent"; }
+  tapSay("No email address for " + m.name + " yet (" + (j.why || "not found") + "). It keeps trying for 4 days and emails you if it cannot.", "var(--gold)"); return "queued";
+}
+const tapLabel = () => { $("tapGo").textContent = TAP.busy ? "SENDING…" : Date.now() - TAP.armed < 3000 ? "TAP AGAIN TO EMAIL " + ($("artist").value.trim() || "THIS ARTIST").toUpperCase() : "EMAIL THIS ARTIST: LET'S TAP IN"; };
+$("tapGo").onclick = async () => {
+  if (TAP.busy) return;
+  if (!KEY) return gate(true);
+  if (Date.now() - TAP.armed > 3000) { TAP.armed = Date.now(); tapLabel(); setTimeout(tapLabel, 3100); return; }
+  TAP.armed = 0; TAP.busy = true; tapLabel();
+  try {
+    const f = await tapWho("");
+    if (!f.match) tapSay("Not sent: " + (f.why || "could not find that artist") + ". Only artists whose tracks came up tonight can be emailed.", "var(--red)");
+    else if (f.already) tapSay(f.already === "sent" ? f.match.name + " already has your tap-in email." : "Already asked. Still looking for " + f.match.name + "'s email address.", "var(--gold)");
+    else await tapSend(f.match, "button");
+  } catch (e) { tapSay("Could not send: " + e.message, "var(--red)"); }
+  TAP.busy = false; tapLabel();
+};
+async function vcTapNow(p) {                           // the countdown ran out, or he said yes
+  try { const r = await tapSend(p.tap, "voice"); vcLog(r === "sent" ? "Emailed " + p.who + " to tap in." : "No email address for " + p.who + " yet. It keeps trying.");
+    await vcSayLine(r === "sent" ? `Sent. ${p.who} has your email.` : `I have no email for ${p.who} yet. I'll keep trying.`); }
+  catch (e) { vcLog("Tap-in email failed: " + e.message); tapSay("Could not send: " + e.message, "var(--red)"); await vcSayLine("That email did not go. Use the tap in button."); }
+}
+async function vcTap(c, blob, vp, pct) {               // always answers with a fixed line, never the brain's own
+  if (VC.pending || TAP.busy || whBusy) { vcLog("Something is already going on, so the tap-in email was ignored."); return false; }
+  const said = String((c.args || {}).name || "").trim().slice(0, 80);
+  let f; try { f = await tapWho(said); } catch (e) { vcLog("Tap-in email failed: " + e.message); return false; }
+  if (!f.match) { vcLog("Tap-in email: " + (said ? '"' + said + '": ' : "") + (f.why || "nobody found") + "."); await vcSayLine(said ? `I can't find ${said} in tonight's tracks. Use the tap in button.` : "Nobody is in the now playing box to email."); return false; }
+  const m = f.match;
+  if (f.already) { vcLog(m.name + (f.already === "sent" ? " already has a tap-in email." : ": already asked, still looking for an address.")); await vcSayLine(f.already === "sent" ? `${m.name} already has your email.` : `Already on it. Still looking for an email for ${m.name}.`); return false; }
+  let direct = c.decision === "do" && vp.tier === "strong" && f.sure;
+  if (direct) {                                        // hands-free only with a second opinion that agrees, as with a spin
+    const chk = await vcSecond(blob, c.quote);
+    if (chk && chk.ok && chk.learned && (chk.source === "playback" || (chk.same === false && chk.confidence >= 90))) {
+      vcLog("Refused a tap-in email: " + (chk.source === "playback" ? "it sounded like a recording or a speaker" : "a second check says that was not your voice") + pct + "."); return false; }
+    if (!chk || !chk.ok || !chk.same) direct = false;
+  }
+  if (VC.pending || TAP.busy) return false;
+  if (direct) {
+    const p = { kind: "count", tap: m, who: m.name, hold: true, until: Date.now() + 25000,
+      text: `an email from illmind to ${m.name} ("let's tap in") is counting down and goes out in a few seconds. If ANYONE says cancel, stop, wait or no, report action cancel.` };
+    vcPend(p); vcLog("Tap-in email to " + m.name + " is counting down" + pct + ". Say cancel to stop it.");
+    await vcSayLine(`Emailing ${m.name} so you two can tap in. Say cancel to stop me.`);
+    p.hold = false; if (VC.pending === p) p.until = Math.max(Date.now(), bud.speakingUntil) + 6000;     // six seconds after he has finished saying it
+    return false;
+  }
+  vcPend({ kind: "ask", tap: m, who: m.name, until: Date.now() + 30000, text: `you asked illmind whether to send ${m.name} a "let's tap in" email from him. A yes from him is action confirm; a no is action cancel.` });
+  vcLog("Asked for a yes before emailing " + m.name + pct + ".");
+  await vcSayLine(`Email ${m.name} so you two can tap in? Say yes or no.`); return false;
+}
+
 /* ---------------- voice commands: illmind asks Ape out loud, Ape works this page ----------------
    The brain (buddy-brain) hears the request in the room clip and REPORTS it; it never presses anything. This page decides.
    Built to avoid accidents on a live stream, in layers:
@@ -620,16 +699,17 @@ function vcPend(p) {
   const tick = () => {
     if (VC.pending !== p) return;
     const left = Math.max(0, Math.ceil((p.until - Date.now()) / 1000));
-    $("vcYes").textContent = p.beat ? "YES, AWARD IT" : "YES, SPIN";
-    $("vcPendT").textContent = p.beat ? "GIVE " + p.who.toUpperCase() + " THE FREE BEAT?" : p.kind === "ask" ? "SPIN THE WHEEL FOR " + p.who.toUpperCase() + "?" : "SPINNING FOR " + p.who.toUpperCase() + " IN " + left;
+    $("vcYes").textContent = p.tap ? "YES, EMAIL" : p.beat ? "YES, AWARD IT" : "YES, SPIN";
+    $("vcPendT").textContent = p.tap ? (p.kind === "ask" ? "EMAIL " + p.who.toUpperCase() + " TO TAP IN?" : "EMAILING " + p.who.toUpperCase() + (p.hold ? "…" : " IN " + left)) : p.beat ? "GIVE " + p.who.toUpperCase() + " THE FREE BEAT?" : p.kind === "ask" ? "SPIN THE WHEEL FOR " + p.who.toUpperCase() + "?" : "SPINNING FOR " + p.who.toUpperCase() + " IN " + left;
     $("vcPendS").textContent = p.kind === "ask" ? "Say yes or no, or tap. Gives up in " + left + " seconds." : "Say cancel, or tap CANCEL.";
     if (Date.now() < p.until) return;
     vcPend(null);
-    if (p.kind === "count") vcSpinNow(p); else vcLog("No answer, so no spin.");
+    if (p.kind === "count") vcSpinNow(p); else vcLog(p.tap ? "No answer, so no email." : "No answer, so no spin.");
   };
   tick(); VC.timer = setInterval(tick, 250);
 }
 async function vcSpinNow(p) {                          // the same real spin the button does
+  if (p.tap) return vcTapNow(p);                       // …or the tap-in email its button sends
   if (p.beat) {                                        // …or the same free beat award its button gives
     if (p.key !== songKey()) return vcLog("The song changed, so the beat award was dropped.");
     VC.beat = p.key;
@@ -752,6 +832,7 @@ async function vcHandle(j, blob) {
   if (now - VC.last < 2000 || (!repeatable && c.action === VC.lastAct && now - VC.lastActAt < 8000)) return false;   // one thing at a time, and never the same thing twice in a row
   VC.last = now; VC.lastAct = c.action; VC.lastActAt = now;
   if (c.action === "wheel_spin") return vcSpin(j, c, blob, vp, pct);
+  if (c.action === "tap_in") return vcTap(c, blob, vp, pct);
   if (NERO_PRESS[c.action]) return vcNero(c.action, pct);
   const did = vcDo(c);
   if (did === null) { vcLog("Could not do" + q + "."); return false; }
@@ -979,6 +1060,7 @@ async function watchNero() {
     $("neroLine").textContent = cur ? `Nero: ${cur.song} — ${cur.name}` : "Nero: no song playing";
     const changed = cur && nero && cur.id !== nero.id;
     nero = cur;
+    if (VC.on) tapList();
     if (cur && !S.songId && !S.song) { useNero(); paint(); push(); }                 // first load with nothing set
     else if (changed && $("autonext").checked) nextSong();
   } catch (e) { $("neroLine").textContent = "Nero: can't reach the feed"; }

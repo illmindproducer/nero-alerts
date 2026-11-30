@@ -254,6 +254,7 @@ function spinStage(s) {
     return (s.claim?.account_email || s.claim?.email || s.email) ? ["wait", "SETTING UP MEMBERSHIP · AUTOMATIC, ABOUT 10 MIN"] : ["todo", "NEEDS AN EMAIL ADDRESS · THEN IT SETS ITSELF UP"];
   }
   if (s.status === "fulfilled") return ["done", "DONE · PRIZE SENT"];
+  if (s.prize_kind === "call" && s.emailed_at) return ["wait", "BOOKING LINK SENT · THEY PICK A SLOT ON CAL.COM"];   // no times for illmind to choose
   if (s.status === "claimed") return ["todo", "DETAILS IN · SEND THE PRIZE"];
   if (s.status === "emailed") return ["wait", "EMAILED · WAITING ON WINNER"];
   return s.email ? ["todo", "READY TO EMAIL"] : ["todo", "NEEDS AN EMAIL ADDRESS"];
@@ -261,10 +262,12 @@ function spinStage(s) {
 const igUrl = c => { const h = String(c?.instagram || "").trim().replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/[/?].*$/, ""); return /^[A-Za-z0-9._]{1,30}$/.test(h) ? "https://instagram.com/" + h : ""; };
 const claimLink = s => SITE + "claim.html?t=" + encodeURIComponent(s.claim_token);
 function winnerMessage(s) {
-  const ask = { physical: "It asks for your mailing address so I can ship it out.", digital: "It asks where to send it.", call: "It asks for your time zone and when you're free.",
+  const ask = { physical: "It asks for your mailing address so I can ship it out.", digital: "It asks where to send it.", call: "It takes you to my calendar, where you pick your own time.",
     membership: "It asks which email to set your membership up under.", social: "It asks for your Instagram handle.", submission: "" }[s.prize_kind] || "";
   if (s.prize_kind === "submission") return { subject: "You won on illmind's stream: " + s.prize_name,
     body: `Yo ${s.winner || "there"},\n\nCongrats! You won ${s.prize_name} on my stream${s.song ? ` for your track "${s.song}"` : ""}.\n\nHere's how it works: the next time you submit a track on my stream${s.winner ? ` as "${s.winner}"` : ""}, it gets bumped to the front of the line. No code, nothing to pay.\n\nGoing to submit under a different name? Tell me which one here, so the bump finds you:\n${claimLink(s)}\n\nMuch love,\n!llmind` };
+  if (s.prize_kind === "call") return { subject: "You won on illmind's stream: " + s.prize_name,
+    body: `Yo ${s.winner || "there"},\n\nCongrats! You won ${s.prize_name} on my stream${s.song ? ` for your track "${s.song}"` : ""}.\n\nPick a time that works for you here:\n${claimLink(s)}\n\nIt's a 15 minute call, just you and me.\n\nMuch love,\n!llmind` };
   return { subject: "You won on illmind's stream: " + s.prize_name,
     body: `Yo ${s.winner || "there"},\n\nCongrats! You won ${s.prize_name} on my stream${s.song ? ` for your track "${s.song}"` : ""}.\n\nTo claim it, fill out this quick form (takes a minute):\n${claimLink(s)}\n\n${ask}\n\nMuch love,\n!llmind` };
 }
@@ -354,7 +357,7 @@ const DRAW = {
       return `<div class="spin" data-id="${s.id}">
         <div class="hd"><div class="who"><b>${esc(s.winner) || "(no name)"}</b><small>${esc(s.song)}${s.song ? " · " : ""}${esc(fmtDay(d))} ${esc(fmtTime(d))}</small><br><span class="st ${cls}">${txt}</span>${!s.email && s.status === "won" && WHY[s.id] ? `<br><small>${esc(WHY[s.id])}</small>` : ""}</div>
           <div class="pz"><b>${esc(s.prize_name)}</b><small>${esc(s.value_text)}${s.value_text ? " · " : ""}${esc(KINDS[s.prize_kind] || s.prize_kind)}</small></div></div>
-        ${c ? `<div class="claim">${Object.entries(c).map(([k, v]) => `<span>${esc(k.replace(/_/g, " "))}:</span> ${esc(v)}`).join("<br>")}</div>` : ""}
+        ${c ? `<div class="claim">${Object.entries(c).filter(([k]) => s.prize_kind !== "call" || (k !== "availability" && k !== "timezone")).map(([k, v]) => `<span>${esc(k.replace(/_/g, " "))}:</span> ${esc(v)}`).join("<br>")}</div>` : ""}
         <div class="acts"><input type="email" placeholder="winner's email address" value="${esc(s.email)}"><button class="btn" data-a="email">SAVE EMAIL</button>
           <button class="btn${MAIL.ready ? " on" : ""}" data-a="mail">${MAIL.ready ? (s.emailed_at ? "SEND AGAIN" : "SEND EMAIL") : "EMAIL WINNER"}</button><button class="btn" data-a="msg">COPY MESSAGE</button><button class="btn" data-a="link">COPY CLAIM LINK</button>${c ? `<button class="btn" data-a="details">COPY DETAILS</button>` : ""}${igUrl(c) ? `<a class="btn on" href="${esc(igUrl(c))}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">OPEN INSTAGRAM</a>` : ""}</div>
         <div class="acts"><input type="text" placeholder="private note" value="${esc(s.note)}"><button class="btn" data-a="note">SAVE NOTE</button>

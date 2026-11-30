@@ -48,7 +48,8 @@
    What it asks for depends on the kind of prize. */
 const $ = id => document.getElementById(id);
 const WHEEL_URL = "https://zlujvgqnvrhxrhkefgqr.supabase.co/functions/v1/nero-wheel";
-const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const CALL_URL = "https://zlujvgqnvrhxrhkefgqr.supabase.co/functions/v1/nero-callmail";
+const TOKEN =new URLSearchParams(location.search).get("t") || "";
 /* [key, label, type, required, half-width] */
 const F = {
   name: ["name", "Your name", "text", true], email: ["email", "Email address", "email", true],
@@ -83,6 +84,15 @@ function field([key, label, type, req, half]) {
   if (j.closed) { $("sub").textContent = j.deliver ? "You're all set. It was also emailed to you." : "This prize has already been sent. Reply to the email you got if something is wrong."; showDeliver(j.deliver); return; }
   if (j.claimed) showDeliver(j.deliver);
   const sub = $("sub"); sub.textContent = "";
+  if (j.kind === "call") {                                    // a call is booked on illmind's calendar: the winner picks their own slot, no form
+    let b = null; try { b = await (await fetch(CALL_URL + "?book=" + encodeURIComponent(TOKEN), { cache: "no-store" })).json(); } catch (e) { /* falls back to the form below */ }
+    if (b && b.ok && /^https:\/\//.test(b.link || "")) {
+      sub.append("Congrats", j.winner ? ", " : "", Object.assign(document.createElement("b"), { textContent: j.winner || "" }), "! Pick a time that works for you on my calendar. It's a 15 minute call, just you and me.");
+      const a = Object.assign(document.createElement("a"), { href: b.link, textContent: "BOOK MY CALL", target: "_blank", rel: "noopener" });
+      a.style.cssText = "display:block;text-align:center;margin-top:18px;padding:14px 18px;border-radius:10px;background:#e2a400;color:#111;font-weight:800;letter-spacing:.06em;text-decoration:none";
+      sub.after(a); return;
+    }
+  }
   sub.append("Congrats", j.winner ? ", " : "", Object.assign(document.createElement("b"), { textContent: j.winner || "" }), "! ", INTRO[j.kind] || "Fill this in to claim it.", j.claimed ? " You already sent your details; sending again replaces them." : "");
   const fields = [F.name, F.email, ...(F[j.kind] || [])].map(field); let html = "";
   for (let i = 0; i < fields.length; i++) { if (fields[i].half && fields[i + 1] && fields[i + 1].half) { html += `<div class="two">${fields[i].html}${fields[i + 1].html}</div>`; i++; } else html += fields[i].html; }

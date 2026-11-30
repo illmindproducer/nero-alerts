@@ -238,6 +238,9 @@ async function wheelApi(method, body) {
   const r = await fetch(WHEEL_URL + (method === "GET" ? "?admin=1" : ""), { method, headers: { "content-type": "application/json", "x-rating-key": KEY }, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
   const j = await r.json(); if (!j.ok) throw new Error(j.error || "failed"); return j;
 }
+/* prizes that finish themselves: a free Throne closes when their song plays, a membership sets itself up. MARK PRIZE SENT is
+   only for what illmind does by hand (ship, send, call, shout out) and for a membership that came back as "your call". */
+const selfDone = s => s.prize_kind === "submission" || (s.prize_kind === "membership" && !/^already_/.test(s.comp_outcome || ""));
 /* where a winner stands, in plain words */
 function spinStage(s) {
   if (s.prize_kind === "submission") {            // a free Throne is a pass: it flags itself on the control page and closes when their song plays
@@ -355,7 +358,7 @@ const DRAW = {
         <div class="acts"><input type="email" placeholder="winner's email address" value="${esc(s.email)}"><button class="btn" data-a="email">SAVE EMAIL</button>
           <button class="btn${MAIL.ready ? " on" : ""}" data-a="mail">${MAIL.ready ? (s.emailed_at ? "SEND AGAIN" : "SEND EMAIL") : "EMAIL WINNER"}</button><button class="btn" data-a="msg">COPY MESSAGE</button><button class="btn" data-a="link">COPY CLAIM LINK</button>${c ? `<button class="btn" data-a="details">COPY DETAILS</button>` : ""}${igUrl(c) ? `<a class="btn on" href="${esc(igUrl(c))}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">OPEN INSTAGRAM</a>` : ""}</div>
         <div class="acts"><input type="text" placeholder="private note" value="${esc(s.note)}"><button class="btn" data-a="note">SAVE NOTE</button>
-          ${s.status === "won" ? `<button class="btn" data-a="st:emailed">MARK AS EMAILED</button>` : ""}${s.status === "fulfilled" ? `<button class="btn" data-a="st:${c ? "claimed" : "won"}">REOPEN</button>` : `<button class="btn on" data-a="st:fulfilled">MARK PRIZE SENT</button>`}
+          ${s.status === "won" ? `<button class="btn" data-a="st:emailed">MARK AS EMAILED</button>` : ""}${s.status === "fulfilled" ? `<button class="btn" data-a="st:${c ? "claimed" : "won"}">REOPEN</button>` : selfDone(s) ? "" : `<button class="btn on" data-a="st:fulfilled">MARK PRIZE SENT</button>`}
           <span style="flex:1"></span><button class="btn danger" data-a="del">DELETE</button></div></div>`; }).join("")
       : `<div class="empty">${D.spins.length ? "Nobody in this group." : "No spins yet. Every spin of the wheel is saved here with the winner and the prize."}</div>`;
     const total = D.prizes.filter(p => p.active).reduce((a, p) => a + Number(p.weight), 0);

@@ -128,6 +128,15 @@
     </div>
   </div>
   <div class="sfx">
+    <h2>STREAM TIMER <span class="pill" id="tmState">…</span></h2>
+    <div id="tmBig" style="font:400 54px/1 Impact,Haettenschweiler,'Arial Narrow Bold',sans-serif;letter-spacing:.04em;text-align:center;padding:4px 0 10px">–:––:––</div>
+    <button id="tmStart" style="width:100%;height:58px;border-radius:12px;border:1px solid var(--green);background:linear-gradient(160deg,#06240f,#031208);color:var(--green);font:400 24px/1 Impact,Haettenschweiler,'Arial Narrow Bold',sans-serif;letter-spacing:.08em;cursor:pointer">START TIMER</button>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="mini" id="tmPause" style="flex:1">PAUSE</button><button class="mini" id="tmResume" style="flex:1">RESUME</button><button class="mini" id="tmReset" style="flex:1">RESET</button></div>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="mini" data-tm="-10" style="flex:1">−10</button><button class="mini" data-tm="-5" style="flex:1">−5</button><button class="mini" data-tm="5" style="flex:1">+5</button><button class="mini" data-tm="10" style="flex:1">+10 MIN</button></div>
+    <div style="display:flex;gap:8px;margin-top:8px;align-items:center;font-size:12px;color:var(--dim)">STREAM LENGTH <input id="tmMin" type="number" min="1" max="720" step="1" inputmode="numeric" style="width:76px;height:34px;border-radius:8px;border:1px solid var(--line, #1d2e23);background:#070c09;color:inherit;padding:0 8px;font:inherit;outline:0"> MIN <button class="mini" id="tmSave" style="flex:1">SAVE</button></div>
+    <div id="tmOut" style="margin-top:8px;font-size:12px;color:var(--dim);line-height:1.5">Press START when you go live. The clock shows on stream, the LAST CHANCE alert plays at 10 minutes left and TIME IS UP plays at zero. Position, size and test buttons are in ADMIN → TIMER.</div>
+  </div>
+  <div class="sfx">
     <h2>SOUND EFFECTS <span style="display:flex;gap:6px"><button id="sfxGfx">GRAPHICS ON</button><button id="sfxStop">STOP ALL</button></span></h2>
     <div class="pads" id="pads"></div>
     <div class="vol">SFX VOLUME <input type="range" id="sfxVol" min="0" max="100" value="100"> <span id="sfxVolN">100</span></div>
@@ -1076,6 +1085,34 @@ async function watchNero() {
     status(S.visible ? "ON AIR" : "READY", S.visible ? "air" : "");
   } catch (e) { status("OFFLINE", "err"); }
   paint(); watchNero();
+})();
+</script>
+<script>
+/* STREAM TIMER: the countdown shown by timer.html. Same controls as ADMIN → TIMER, kept small. Function nero-timer. */
+(() => {
+  const TIMER_URL = "https://zlujvgqnvrhxrhkefgqr.supabase.co/functions/v1/nero-timer", el = id => document.getElementById(id);
+  let TM = null, skew = 0;
+  async function api(body) {
+    const t0 = Date.now(), r = await fetch(TIMER_URL, body ? { method: "POST", headers: { "content-type": "application/json", "x-rating-key": KEY }, body: JSON.stringify(body), cache: "no-store" } : { cache: "no-store" });
+    const j = await r.json(); if (!j.ok) throw new Error(j.error === "bad key" ? "The control key was not accepted." : j.error || "failed");
+    skew = j.now - (t0 + Date.now()) / 2; TM = j; if (document.activeElement !== el("tmMin")) el("tmMin").value = Math.round(j.duration / 60); live(); return j;
+  }
+  const left = () => !TM ? 0 : TM.state === "running" ? Math.max(0, (TM.ends_at - (Date.now() + skew)) / 1000) : TM.state === "paused" ? TM.left : TM.duration;
+  const hms = s => { s = Math.ceil(s - .001); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ":" : "") + String(m).padStart(h ? 2 : 1, "0") + ":" + String(s % 60).padStart(2, "0"); };
+  function live() {
+    if (!TM) return; const L = left(), run = TM.state === "running", done = run && L <= 0, idle = TM.state === "idle";
+    el("tmBig").textContent = hms(L); el("tmBig").style.color = idle ? "var(--dim)" : done || L <= TM.warn ? "var(--red)" : L <= 1800 ? "var(--gold)" : "var(--green)";
+    el("tmState").textContent = done ? "TIME IS UP" : run ? "RUNNING · ON STREAM" : TM.state === "paused" ? "PAUSED" : "NOT STARTED";
+    el("tmStart").textContent = idle ? "START TIMER" : "RESTART FROM FULL"; el("tmStart").style.height = idle ? "58px" : "38px"; el("tmStart").style.fontSize = idle ? "24px" : "16px";
+    el("tmPause").style.display = run && !done ? "" : "none"; el("tmResume").style.display = TM.state === "paused" ? "" : "none"; el("tmReset").style.display = idle ? "none" : "";
+  }
+  const go = async (body, ask) => { if (ask && !confirm(ask)) return; try { await api(body); } catch (e) { el("tmOut").textContent = "That did not work: " + e.message; } };
+  el("tmStart").onclick = () => go({ start: true }, TM && TM.state !== "idle" ? "Start again from the full " + Math.round(TM.duration / 60) + " minutes?" : "");
+  el("tmPause").onclick = () => go({ pause: true }); el("tmResume").onclick = () => go({ resume: true });
+  el("tmReset").onclick = () => go({ reset: true }, "Reset the timer and take the clock off screen?");
+  el("tmSave").onclick = () => go({ set: { minutes: +el("tmMin").value } });
+  document.querySelectorAll("[data-tm]").forEach(b => b.onclick = () => go({ add: { minutes: +b.dataset.tm } }));
+  api().catch(() => {}); setInterval(live, 500); setInterval(() => { if (!document.hidden) api().catch(() => {}); }, 5000);
 })();
 </script>
 </body>

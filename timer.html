@@ -12,7 +12,7 @@
   body.size-s { --k: .75; } body.size-l { --k: 1.35; }
 
   /* ---- the clock: a small piece of rack hardware with an LED readout ---- */
-  #clock { position: fixed; opacity: 0; transition: opacity .6s ease; will-change: opacity, transform; padding: calc(var(--u) * 1.5) calc(var(--u) * 2.2) calc(var(--u) * 1.6);
+  #clock { position: fixed; z-index: 5; opacity: 0; transition: opacity .6s ease; will-change: opacity, transform; padding: calc(var(--u) * 1.5) calc(var(--u) * 2.2) calc(var(--u) * 1.6);
            border-radius: calc(var(--u) * 1.6); background: linear-gradient(180deg, #1b1f1c, #0a0d0b 60%, #050706); border: calc(var(--u) * .28) solid #2c332e;
            box-shadow: 0 0 0 calc(var(--u) * .18) #000, 0 calc(var(--u) * 1.2) calc(var(--u) * 3) rgba(0,0,0,.6), inset 0 calc(var(--u) * .2) 0 rgba(255,255,255,.07); }
   body.show #clock { opacity: 1; }

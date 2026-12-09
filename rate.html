@@ -281,6 +281,7 @@ const PADS = [["fah", "FAHHH", "😩"], ["airhorn", "AIR HORN", "📢"], ["boom"
               ["oooh", "OOOOH", "😮"], ["chaching", "CHA-CHING", "💰"], ["buzzer", "WRONG", "❌"], ["siren", "SIREN", "🚨"]];
 async function fireSfx(id, el) {
   if (!KEY) return gate(true);
+  if (id !== "stop") cutNoise(10);
   if (el) { el.classList.remove("bad"); el.classList.add("hit"); setTimeout(() => el.classList.remove("hit"), 260); }
   try {
     const r = await fetch(STATE_URL, { method: "POST", headers: { "content-type": "application/json", "x-rating-key": KEY }, body: JSON.stringify({ sfx: { id: id === "stop" || GFX ? id : id + "_s", vol: (+$("sfxVol").value) / 100 } }) });
@@ -296,6 +297,7 @@ $("sfxStop").onclick = () => fireSfx("stop");
 const WHEEL_URL = "https://zlujvgqnvrhxrhkefgqr.supabase.co/functions/v1/nero-wheel";
 async function wheelPost(body) {
   if (!KEY) { gate(true); throw new Error("no key"); }
+  cutNoise(60);
   const j = await (await fetch(WHEEL_URL, { method: "POST", headers: { "content-type": "application/json", "x-rating-key": KEY }, body: JSON.stringify(body) })).json();
   if (!j.ok) throw new Error(j.error || "failed"); return j;
 }
@@ -325,7 +327,7 @@ const baSay = (t, c) => { $("baOut").textContent = t; $("baOut").style.color = c
 const baLabel = () => { $("baGo").textContent = whBusy ? "ON SCREEN…" : Date.now() - baArmed < 3000 ? "TAP AGAIN TO AWARD THE BEAT" : "🏆 FREE BEAT AWARD"; };
 async function beatAward(who, test) {
   if (whBusy) throw new Error("something is already on screen");
-  whBusy = true; whLabel(); baLabel();
+  whBusy = true; whLabel(); baLabel(); cutNoise(60);
   try {
     const j = await wheelPost({ award: { winner: who, song: $("song").value.trim(), song_id: S.songId || "", test: !!test } });
     Object.assign(wheelNote, { who, prize: j.spin.prize, rare: true, at: Date.now(), reacted: false, award: true, test: !!test });
@@ -932,16 +934,22 @@ function chatConn(gen, fails) {
    louder than that (Ape plus the room) for about a fifth of a second. The level is read before MIC BOOST, 25 times a second.
    If he stops and the room then goes quiet, it was a false alarm and it gets a little less touchy by itself. */
 const CUT_MIN = 0.003;
-const cut = { on: true, a: null, n: 0, line: null, pre: [], hits: [], check: null, buf: null };
+const cut = { on: true, a: null, n: 0, line: null, pre: [], hits: [], check: null, buf: null, noise: 0 };
+/* Only his voice may cut Ape off. Never while a song is playing, and never while this page has just set off something loud
+   (a sound pad, the wheel, an award) or a video is on screen. */
+const cutNoise = sec => { cut.noise = Math.max(cut.noise, Date.now() + sec * 1000); if (cut.line) cut.line.noisy = true; };
+const cutSteady = () => cut.pre.length >= 50 && cut.pre.filter(v => v > CUT_MIN * 2).length >= cut.pre.length * 0.9;   // sound with no gaps for 3 seconds: a song, even before the slower music check has caught on
+const cutMusic = () => (bud.on ? (bud.music || bud.musLocal) : !!hush.music) || cutSteady();
+const cutBlocked = () => cutMusic() || Date.now() < cut.noise || scene.id !== "live";
 try { cut.on = localStorage.getItem("bud_cut") !== "0"; const s = JSON.parse(localStorage.getItem("bud_cut_ape") || "null"); if (s && s.a >= 0) { cut.a = +s.a; cut.n = +s.n || 1; } } catch (e) {}
 const cutK = () => 2.6 - 0.15 * Math.max(1, Math.min(10, +$("cutSens").value || 5));      // how much louder than Ape counts as him: 1 = much louder, 10 = barely
 const cutVol = () => Math.max(0.01, (+$("budVol").value) / 100);
 const cutPct = (arr, p) => { if (!arr.length) return 0; const s = [...arr].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
 const cutSave = () => { try { localStorage.setItem("bud_cut", cut.on ? "1" : "0"); if (cut.a === null) localStorage.removeItem("bud_cut_ape"); else localStorage.setItem("bud_cut_ape", JSON.stringify({ a: +cut.a.toFixed(5), n: cut.n })); } catch (e) {} };
-function cutDraw() { const b = $("cutBtn"); b.classList.toggle("sel", cut.on); b.textContent = "CUT OFF WHEN I TALK " + (cut.on ? (cut.a === null ? "ON · LEARNING" : "ON") : "OFF"); }
+function cutDraw() { const b = $("cutBtn"), t = "CUT OFF WHEN I TALK " + (cut.on ? (cut.a === null ? "ON · LEARNING" : cutBlocked() ? "ON · PAUSED FOR MUSIC / FX" : "ON") : "OFF"); b.classList.toggle("sel", cut.on); if (b.textContent !== t) b.textContent = t; }
 function cutBegin() {                                  // Ape is about to say a line
-  const music = bud.on ? bud.music : !!hush.music;     // a song has no gaps, so its loud end is the room level; talk has gaps, so the quiet end is
-  cut.line = { frames: [], pre: cutPct(cut.pre, music ? 0.95 : 0.2), music, cut: false }; cut.hits = []; cut.check = null;
+  const music = cutMusic();                            // a song has no gaps, so its loud end is the room level; talk has gaps, so the quiet end is
+  cut.line = { frames: [], pre: cutPct(cut.pre, music ? 0.95 : 0.2), music, noisy: cutBlocked(), cut: false }; cut.hits = []; cut.check = null;
 }
 function cutTick() {
   const an = bud.on ? bud.raw : hush.raw; if (!an) { cut.line = null; cut.check = null; return; }
@@ -957,7 +965,7 @@ function cutTick() {
   const L = cut.line;
   if (!L || now >= bud.speakingUntil) {
     if (L) { cut.line = null;
-      if (!L.cut && !L.music && !bud.enrolling && L.frames.length >= 25) {          // a full line nobody talked over: note how loud he was
+      if (!L.cut && !L.music && !L.noisy && !bud.enrolling && L.frames.length >= 25) {          // a full line nobody talked over: note how loud he was
         const top = cutPct(L.frames, 0.95), a = Math.sqrt(Math.max(0, top * top - L.pre * L.pre)) / cutVol(), first = cut.a === null;
         cut.a = first ? a : cut.a + (a - cut.a) * 0.3; cut.n++; cutSave();
         if (first) { cutDraw(); if (cut.on) budLog("", "Learned how loud he is in this room. From now on, talk over him and he stops."); } } }
@@ -965,13 +973,14 @@ function cutTick() {
     return;
   }
   L.frames.push(rms);
+  if (L.music || cutBlocked()) { L.noisy = true; cut.hits = []; return; }          // music or a loud effect: he finishes his line
   if (!cut.on || L.cut || bud.enrolling || cut.a === null) return;
   cut.hits.push(rms > Math.max(CUT_MIN, cutK() * Math.hypot(L.pre, cut.a * cutVol())) ? 1 : 0); if (cut.hits.length > 6) cut.hits.shift();
   if (cut.hits.length === 6 && cut.hits.reduce((a, b) => a + b, 0) >= 5) { cut.check = { at: now, pre: L.pre, frames: [] }; cut.hits = []; budHush("You talked, so he stopped."); }
 }
 $("cutBtn").onclick = () => { cut.on = !cut.on; if (cut.on) { cut.a = null; cut.n = 0; } cutSave(); cutDraw();       // switching it back on makes it learn the room again
   budLog("", cut.on ? "Cut-off on. Stay quiet through his next line so it can learn how loud he is here." : "Cut-off off. He will finish his lines."); };
-cutDraw(); setInterval(cutTick, 40);
+cutDraw(); setInterval(cutTick, 40); setInterval(cutDraw, 500);
 
 /* HOLD WHILE I TALK: chat replies wait for illmind to stop talking. The microphone level is watched 10 times a second
    (the ears' microphone when ears are on; otherwise a level-only microphone that records nothing and sends nothing).
@@ -1003,7 +1012,8 @@ async function hushOpen() {
 function hushTick() {
   const want = chat.on && hush.on, mic = chat.on && (hush.on || cut.on);     // the cut-off needs the microphone too
   if (!mic || bud.on) { if (hush.stream) hushClose(); } else if (!hush.an) hushOpen();
-  if (!want) { hush.win = []; hush.music = false; hush.voice = 0; return; }
+  if (!want) hush.voice = 0;
+  if (!mic) { hush.win = []; hush.music = false; return; }
   const an = bud.on ? bud.an : hush.an; if (!an) return;
   const now = Date.now();
   if (now < bud.speakingUntil + 400) return;                                     // that is Ape, not him
@@ -1013,7 +1023,7 @@ function hushTick() {
   if (!bud.on) { $("budLevel").style.transform = `scaleX(${Math.min(1, rms * 5)})`; $("budLevel").style.background = loud ? "var(--green)" : "var(--dim)"; }
   hush.win.push(loud ? 1 : 0); if (hush.win.length > 40) hush.win.shift();
   hush.music = hush.win.length >= 40 && hush.win.reduce((a, b) => a + b, 0) >= 38;   // a song has almost no gaps; talking does
-  if (loud && !hush.music) hush.voice = now;
+  if (want && loud && !hush.music) hush.voice = now;
 }
 $("holdBtn").onclick = () => { hush.on = !hush.on; hush.failed = false; try { localStorage.setItem("chat_hold", hush.on ? "1" : "0"); } catch (e) {} hushDraw(); };
 hushDraw(); setInterval(hushTick, 100);

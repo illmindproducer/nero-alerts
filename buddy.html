@@ -128,10 +128,13 @@ async function say(url, text) {
   talk.env = envelope(buf); talk.dur = buf.duration; talk.blocked = ctx.state !== "running";
   setCaptions(text, buf.duration);
   if (talk.blocked) talk.clock = performance.now();        // ordinary browsers refuse sound until clicked: animate anyway
-  else { const src = ctx.createBufferSource(); src.buffer = buf; src.connect(chain(ctx, lineVol)); src.start(); talk.src = src; talk.t0 = ctx.currentTime; }
+  else { const src = ctx.createBufferSource(), fade = ctx.createGain(); src.buffer = buf; src.connect(fade); fade.connect(chain(ctx, lineVol)); src.start(); talk.src = src; talk.fade = fade; talk.t0 = ctx.currentTime; }
   return new Promise(res => setTimeout(() => { if (id === talk.id) stop(true); res(); }, buf.duration * 1000 + 80));
 }
-function stop(keepId) { if (!keepId) talk.id++; if (talk.src) { try { talk.src.stop(); } catch (e) {} } talk.src = null; talk.env = null; cap.groups = []; cap.i = -1; $("cap").classList.remove("on"); }
+function stop(keepId) { if (!keepId) talk.id++;
+  if (talk.src) { try { const t = AC.currentTime; talk.fade.gain.setValueAtTime(1, t); talk.fade.gain.linearRampToValueAtTime(0, t + 0.05); talk.src.stop(t + 0.06); }   // a quick fade, so being cut off mid-word does not click
+                  catch (e) { try { talk.src.stop(); } catch (x) {} } }
+  talk.src = null; talk.env = null; cap.groups = []; cap.i = -1; $("cap").classList.remove("on"); }
 
 /* music: the control page hears the room and tells this page when a song is playing; he bops until told otherwise.
    The signal is repeated every 20 seconds while music plays, so if it ever stops arriving he settles by himself. */

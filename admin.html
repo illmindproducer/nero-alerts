@@ -83,6 +83,22 @@
   .spin .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
   .spin input[type=email], .spin input[type=text] { height: 32px; border-radius: 8px; border: 1px solid var(--line); background: #070c09; padding: 0 10px; outline: 0; min-width: 0; }
   .spin input[type=email] { flex: 1 1 220px; } .spin input[type=text] { flex: 1 1 100%; }
+  .sec { margin-top: 20px; }
+  .shd { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 11px 14px; border-radius: 10px; font: 400 21px/1 Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif; letter-spacing: .08em; }
+  .shd small { font: 400 11px/1.3 ui-monospace, Menlo, monospace; letter-spacing: .1em; }
+  .sec.todo > .shd { background: var(--amber); color: #06110a; } .sec.wait > .shd { border: 1px solid var(--cyan); color: var(--cyan); } .sec.done > summary.shd { border: 1px solid var(--green); color: var(--green); cursor: pointer; }
+  .sec .allclear { margin-top: 10px; padding: 14px; border: 1px dashed var(--green); border-radius: 10px; color: var(--green); letter-spacing: .08em; }
+  .pgrp { margin-top: 14px; border-left: 5px solid var(--k); padding-left: 12px; }
+  .ghd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ghd b { font: 400 24px/1.1 Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--k); }
+  .kchip { font-size: 11px; font-weight: 700; letter-spacing: .12em; padding: 5px 9px; border-radius: 6px; background: var(--k); color: #06110a; white-space: nowrap; }
+  .ghd small { color: var(--dim); letter-spacing: .1em; font-size: 11px; }
+  .do { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(255, 176, 0, .09); border: 1px solid var(--amber); line-height: 1.5; } .do b { color: var(--amber); letter-spacing: .1em; }
+  .btn.big { height: 44px; padding: 0 18px; font-weight: 700; font-size: 14px; } .btn.go { background: var(--green); border-color: var(--green); color: #06110a; } a.btn { text-decoration: none; display: inline-flex; align-items: center; color: inherit; }
+  details.more { margin-top: 12px; } details.more > summary { cursor: pointer; color: var(--dim); font-size: 11px; letter-spacing: .12em; }
+  details.spin.mini { padding: 0; margin-top: 6px; } details.spin.mini > summary { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 9px 12px; cursor: pointer; list-style: none; } details.spin.mini > summary::-webkit-details-marker { display: none; }
+  .mini summary b { font-weight: 700; } .mini summary small { color: var(--dim); font-size: 11px; } .mini summary .st { margin-top: 0; } .mini .body { padding: 0 12px 12px; }
+  .tag { font-size: 10px; font-weight: 700; letter-spacing: .12em; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--dim); margin-left: auto; white-space: nowrap; } .tag.auto { color: #06110a; background: var(--green); border-color: var(--green); }
   .claim { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #070c09; border: 1px dashed var(--line); line-height: 1.7; } .claim span { color: var(--dim); }
   .pzrow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr) 70px 58px 122px 26px auto auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
   .pzrow .dl { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; margin: -2px 0 4px; } .pzrow .dl input[type=text] { flex: 1; } .pzrow .dl label { display: flex; gap: 6px; align-items: center; color: var(--dim); font-size: 12px; white-space: nowrap; }
@@ -135,7 +151,7 @@
   <div class="view" data-v="wheel">
     <div class="tiles" id="wTiles"></div>
     <h2>WINNERS</h2>
-    <div class="filters" style="margin-top:0"><button class="btn on" data-wf="all">ALL</button><button class="btn" data-wf="todo">NEEDS YOU</button><button class="btn" data-wf="wait">WAITING ON WINNER</button><button class="btn" data-wf="done">DONE</button></div>
+    <div class="filters" style="margin-top:0"><button class="btn on" data-wf="all">ALL</button><button class="btn" data-wf="todo">NEEDS YOU</button><button class="btn" data-wf="wait">WAITING ON WINNER</button><button class="btn" data-wf="done">DONE</button><input type="search" id="wQ" placeholder="Find a winner, song or prize" autocomplete="off"></div>
     <p class="note" id="wMail" style="margin:10px 0 0"></p>
     <div id="wSpins"></div>
     <h2>PRIZES ON THE WHEEL</h2>
@@ -283,6 +299,20 @@ function spinStage(s) {
   if (s.status === "emailed") return ["wait", "EMAILED · WAITING ON WINNER"];
   return s.email ? ["todo", "READY TO EMAIL"] : ["todo", "NEEDS AN EMAIL ADDRESS"];
 }
+/* prize types, in the order they are listed, with the big label and colour each one gets */
+const KORD = ["physical", "digital", "social", "call", "membership", "submission"];
+const KDO = { physical: ["SHIP IT", "var(--orange)"], digital: ["SEND IT", "var(--cyan)"], social: ["SHOUT OUT", "#ff7ad9"], call: ["1 ON 1 CALL", "var(--gold)"], membership: ["MEMBERSHIP", "var(--green)"], submission: ["FREE THRONE", "#b28dff"] };
+const OPEN = new Set();                                      // which rows he has opened, so a refresh does not close them
+let WQ = "";
+function todoHelp(s) {                                       // one plain sentence: what illmind does next for this winner
+  if (s.prize_kind === "membership") {
+    if (/^already_/.test(s.comp_outcome || "")) return (s.comp_outcome === "already_paying" ? "They already pay for the club" : "They already have free access") + ", so nothing was set up. Decide what they get instead, sort it out with them, then press DONE.";
+    return "Type their email address and press SAVE EMAIL. The membership then sets itself up and emails them.";
+  }
+  if (s.status === "claimed") return ({ physical: "Ship it to the address below, then press DONE.", digital: "Send it to them using the details below, then press DONE.", social: "Shout them out on Instagram, then press DONE.", call: "Do the call, then press DONE." })[s.prize_kind] || "Send the prize using the details below, then press DONE.";
+  if (!s.email) return "No email went out because they are not in your Nero fan list yet. Type their email address and press SEND EMAIL, or leave it: it is retried by itself once Nero has them.";
+  return "Their claim email has not gone out yet. Press SEND EMAIL.";
+}
 const igUrl = c => { const h = String(c?.instagram || "").trim().replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/[/?].*$/, ""); return /^[A-Za-z0-9._]{1,30}$/.test(h) ? "https://instagram.com/" + h : ""; };
 const claimLink = s => SITE + "claim.html?t=" + encodeURIComponent(s.claim_token);
 function winnerMessage(s) {
@@ -373,21 +403,49 @@ const DRAW = {
   wheel() {
     const stage = D.spins.map(s => spinStage(s)[0]);
     $("wTiles").innerHTML = tile("TOTAL SPINS", D.spins.length, "prizes given out") + tile("NEED YOU", stage.filter(x => x === "todo").length, "email or send a prize", "var(--amber)")
-      + tile("WAITING ON WINNER", stage.filter(x => x === "wait").length, "emailed, no reply yet", "var(--cyan)") + tile("DONE", stage.filter(x => x === "done").length, "prize sent", "var(--green)");
+      + tile("WAITING", stage.filter(x => x === "wait").length, "handled automatically so far", "var(--cyan)") + tile("DONE", stage.filter(x => x === "done").length, "prize sent", "var(--green)");
     $("wMail").innerHTML = MAIL.ready ? `<b style="color:var(--green)">AUTOMATIC EMAIL IS ON.</b> A winner who is in your Nero fan list gets their claim email by itself, about a minute after the spin, from <b>${esc(MAIL.from)}</b>. No page has to stay open. Someone brand new is retried by itself until Nero's list has them (it syncs once a day), or type their address below to send now. When a winner fills in the form, <b>you get an email</b> with their details and what to do.`
       : `<b style="color:var(--amber)">AUTOMATIC EMAIL IS NOT SET UP YET</b> (missing ${esc((MAIL.missing || []).join(" and ") || "settings")}). Until then, EMAIL WINNER opens your own mail app with the message written.`;
-    const rows = D.spins.filter(s => WF === "all" || spinStage(s)[0] === WF);
-    $("wSpins").innerHTML = rows.length ? rows.map(s => { const [cls, txt] = spinStage(s), d = new Date(s.spun_at), c = s.claim;
+    /* Winners, sorted by what they need: NEEDS YOU first, then WAITING, then DONE. Inside each, the same prize is kept together,
+       always in the same order (things to ship, things to send, shout outs, calls, memberships, free Thrones). */
+    const q = WQ.trim().toLowerCase(), hit = s => !q || [s.winner, s.song, s.prize_name, s.email].some(v => String(v || "").toLowerCase().includes(q));
+    const autoPrize = s => !!(D.prizes.find(p => p.id === s.prize_id) || D.prizes.find(p => p.name === s.prize_name) || {}).auto_done;
+    const parts = s => { const c = s.claim; return {
+      email: `<input type="email" placeholder="winner's email address" value="${esc(s.email)}"><button class="btn" data-a="email">SAVE EMAIL</button>`,
+      mail: big => `<button class="btn${big ? " big go" : MAIL.ready ? " on" : ""}" data-a="mail">${MAIL.ready ? (s.emailed_at ? "SEND AGAIN" : "SEND EMAIL") : "EMAIL WINNER"}</button>`,
+      copies: `<button class="btn" data-a="msg">COPY MESSAGE</button><button class="btn" data-a="link">COPY CLAIM LINK</button>`,
+      details: big => c ? `<button class="btn${big ? " big" : ""}" data-a="details">COPY DETAILS</button>` : "",
+      ig: big => igUrl(c) ? `<a class="btn on${big ? " big" : ""}" href="${esc(igUrl(c))}" target="_blank" rel="noopener">OPEN INSTAGRAM</a>` : "",
+      claim: c ? `<div class="claim">${Object.entries(c).filter(([k]) => s.prize_kind !== "call" || (k !== "availability" && k !== "timezone")).map(([k, v]) => `<span>${esc(k.replace(/_/g, " "))}:</span> ${esc(v)}`).join("<br>")}</div>` : "",
+      note: `<input type="text" placeholder="private note" value="${esc(s.note)}"><button class="btn" data-a="note">SAVE NOTE</button>`,
+      del: `<span style="flex:1"></span><button class="btn danger" data-a="del">DELETE</button>` }; };
+    const who = s => { const d = new Date(s.spun_at); return `<b>${esc(s.winner) || "(no name)"}</b><small>${esc(s.song)}${s.song ? " · " : ""}${esc(fmtDay(d))} ${esc(fmtTime(d))}</small>`; };
+    const todoCard = s => { const P = parts(s), [cls, txt] = spinStage(s), k = "m" + s.id, yourCall = /^already_/.test(s.comp_outcome || ""), send = s.status === "claimed" || yourCall;
       return `<div class="spin" data-id="${s.id}">
-        <div class="hd"><div class="who"><b>${esc(s.winner) || "(no name)"}</b><small>${esc(s.song)}${s.song ? " · " : ""}${esc(fmtDay(d))} ${esc(fmtTime(d))}</small><br><span class="st ${cls}">${txt}</span>${!s.email && s.status === "won" && WHY[s.id] ? `<br><small>${esc(WHY[s.id])}</small>` : ""}</div>
-          <div class="pz"><b>${esc(s.prize_name)}</b><small>${esc(s.value_text)}${s.value_text ? " · " : ""}${esc(KINDS[s.prize_kind] || s.prize_kind)}</small></div></div>
-        ${c ? `<div class="claim">${Object.entries(c).filter(([k]) => s.prize_kind !== "call" || (k !== "availability" && k !== "timezone")).map(([k, v]) => `<span>${esc(k.replace(/_/g, " "))}:</span> ${esc(v)}`).join("<br>")}</div>` : ""}
-        <div class="acts"><input type="email" placeholder="winner's email address" value="${esc(s.email)}"><button class="btn" data-a="email">SAVE EMAIL</button>
-          <button class="btn${MAIL.ready ? " on" : ""}" data-a="mail">${MAIL.ready ? (s.emailed_at ? "SEND AGAIN" : "SEND EMAIL") : "EMAIL WINNER"}</button><button class="btn" data-a="msg">COPY MESSAGE</button><button class="btn" data-a="link">COPY CLAIM LINK</button>${c ? `<button class="btn" data-a="details">COPY DETAILS</button>` : ""}${igUrl(c) ? `<a class="btn on" href="${esc(igUrl(c))}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit">OPEN INSTAGRAM</a>` : ""}</div>
-        <div class="acts"><input type="text" placeholder="private note" value="${esc(s.note)}"><button class="btn" data-a="note">SAVE NOTE</button>
-          ${s.status === "won" ? `<button class="btn" data-a="st:emailed">MARK AS EMAILED</button>` : ""}${s.status === "fulfilled" ? `<button class="btn" data-a="st:${c ? "claimed" : "won"}">REOPEN</button>` : selfDone(s) ? "" : `<button class="btn on" data-a="st:fulfilled">MARK PRIZE SENT</button>`}
-          <span style="flex:1"></span><button class="btn danger" data-a="del">DELETE</button></div></div>`; }).join("")
-      : `<div class="empty">${D.spins.length ? "Nobody in this group." : "No spins yet. Every spin of the wheel is saved here with the winner and the prize."}</div>`;
+        <div class="hd"><div class="who">${who(s)}</div><span class="st ${cls}">${txt}</span></div>
+        <div class="do"><b>WHAT TO DO:</b> ${esc(todoHelp(s))}${!s.email && s.status === "won" && WHY[s.id] ? `<br><small>${esc(WHY[s.id])}</small>` : ""}</div>
+        ${P.claim}
+        <div class="acts">${send ? P.ig(true) + P.details(true) + `<button class="btn big go" data-a="st:fulfilled">✓ DONE · PRIZE SENT</button>` : P.email + (s.prize_kind === "membership" ? "" : P.mail(true))}</div>
+        <details class="more" data-k="${k}"${OPEN.has(k) ? " open" : ""}><summary>MORE</summary>
+          <div class="acts">${send ? P.email + P.mail(false) : ""}${P.copies}${send ? "" : (s.status === "won" ? `<button class="btn" data-a="st:emailed">MARK AS EMAILED</button>` : "") + (selfDone(s) ? "" : `<button class="btn" data-a="st:fulfilled">MARK PRIZE SENT</button>`)}</div>
+          <div class="acts">${P.note}${P.del}</div></details></div>`; };
+    const miniRow = s => { const P = parts(s), [cls, txt] = spinStage(s), k = "s" + s.id, done = s.status === "fulfilled", auto = done ? selfDone(s) || autoPrize(s) : true;
+      return `<details class="spin mini" data-id="${s.id}" data-k="${k}"${OPEN.has(k) ? " open" : ""}>
+        <summary>${who(s)}<span class="st ${cls}">${txt}</span><span class="tag${auto ? " auto" : ""}">${done ? (auto ? "✓ AUTOMATIC" : "✓ DONE BY YOU") : (s.prize_kind === "call" ? "AUTOMATIC · PRESS DONE AFTER THE CALL" : "AUTOMATIC · NOTHING TO DO")}</span></summary>
+        <div class="body">${P.claim}
+          <div class="acts">${P.email}${P.mail(false)}${P.copies}${P.details(false)}${P.ig(false)}</div>
+          <div class="acts">${P.note}${done ? `<button class="btn" data-a="st:${s.claim ? "claimed" : "won"}">REOPEN</button>` : selfDone(s) ? "" : `<button class="btn on" data-a="st:fulfilled">${s.prize_kind === "call" ? "✓ CALL DONE" : "MARK PRIZE SENT"}</button>`}${P.del}</div></div></details>`; };
+    const groups = (list, render, newest) => { const m = new Map(); for (const s of list) { if (!m.has(s.prize_name)) m.set(s.prize_name, []); m.get(s.prize_name).push(s); }
+      const ord = k => { const i = KORD.indexOf(k); return i < 0 ? 99 : i; };
+      return [...m.entries()].sort((a, b) => ord(a[1][0].prize_kind) - ord(b[1][0].prize_kind) || a[0].localeCompare(b[0])).map(([name, g]) => { const [kl, kc] = KDO[g[0].prize_kind] || ["PRIZE", "var(--gold)"];
+        g.sort((x, y) => (new Date(x.spun_at) - new Date(y.spun_at)) * (newest ? -1 : 1));
+        return `<div class="pgrp" style="--k:${kc}"><div class="ghd"><b>${esc(name)}</b><span class="kchip">${kl}</span><small>${g.length} WINNER${g.length === 1 ? "" : "S"}${g[0].value_text ? " · " + esc(g[0].value_text) : ""}</small></div>${g.map(render).join("")}</div>`; }).join(""); };
+    const by = st => D.spins.filter(s => spinStage(s)[0] === st && hit(s)), show = st => WF === "all" || WF === st;
+    const T = by("todo"), W = by("wait"), F = by("done");
+    $("wSpins").innerHTML = !D.spins.length ? `<div class="empty">No spins yet. Every spin of the wheel is saved here with the winner and the prize.</div>` :
+      (show("todo") ? `<div class="sec todo"><div class="shd">NEEDS YOU · ${T.length}<small>OLDEST FIRST. EACH ONE SAYS WHAT TO DO.</small></div>${T.length ? groups(T, todoCard, false) : `<div class="allclear">${q ? "NOBODY HERE MATCHES." : "✓ ALL CAUGHT UP. NOTHING NEEDS YOU RIGHT NOW."}</div>`}</div>` : "")
+      + (show("wait") && (W.length || WF === "wait") ? `<div class="sec wait"><div class="shd">HANDLED AUTOMATICALLY · WAITING · ${W.length}<small>NOTHING FOR YOU TO DO. TAP A NAME TO OPEN IT.</small></div>${W.length ? groups(W, miniRow, true) : `<div class="empty">Nobody in this group.</div>`}</div>` : "")
+      + (show("done") && (F.length || WF === "done") ? `<details class="sec done" data-k="secdone"${WF === "done" || q || OPEN.has("secdone") ? " open" : ""}><summary class="shd">DONE · ${F.length}<small>TAP TO ${WF === "done" ? "CLOSE" : "SHOW"}. GREEN TAG = HANDLED BY ITSELF.</small></summary>${F.length ? groups(F, miniRow, true) : `<div class="empty">Nobody in this group.</div>`}</details>` : "");
     const total = D.prizes.filter(p => p.active).reduce((a, p) => a + Number(p.weight), 0);
     const kindSel = v => `<select data-f="kind">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}"${k === v ? " selected" : ""}>${l}</option>`).join("")}</select>`;
     const prow = p => `<div class="pzrow" data-pid="${p.id || ""}"><input type="text" data-f="name" value="${esc(p.name)}" placeholder="Prize (full name)"><input type="text" data-f="label" value="${esc(p.label)}" placeholder="Short name on wheel" maxlength="40">
@@ -575,6 +633,8 @@ $("rTable").onclick = async e => {
 /* ---- prize wheel tab ---- */
 document.querySelector('[data-v="wheel"] .filters').onclick = e => { const f = e.target.dataset.wf; if (!f) return; WF = f; e.currentTarget.querySelectorAll(".btn").forEach(b => b.classList.toggle("on", b.dataset.wf === f)); DRAW.wheel(); };
 const copy = (text, btn) => navigator.clipboard.writeText(text).then(() => { const t = btn.textContent; btn.textContent = "COPIED"; setTimeout(() => btn.textContent = t, 1200); });
+$("wSpins").addEventListener("toggle", e => { const k = e.target.dataset && e.target.dataset.k; if (k) e.target.open ? OPEN.add(k) : OPEN.delete(k); }, true);
+$("wQ").oninput = e => { WQ = e.target.value; DRAW.wheel(); };
 $("wSpins").onclick = async e => {
   const act = e.target.dataset.a, card = e.target.closest(".spin"); if (!act || !card) return;
   const id = +card.dataset.id, s = D.spins.find(x => x.id === id), email = card.querySelector("input[type=email]").value.trim();

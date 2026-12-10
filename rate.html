@@ -178,6 +178,7 @@
     <button class="big" id="chatBtn" style="margin-top:6px">TURN CHAT REPLIES ON</button>
     <div class="vol">ANSWERS <input type="range" id="chatDial" min="1" max="10" value="9"> <span id="chatDialN">9</span></div>
     <button class="mini" id="holdBtn" style="width:100%;margin-top:6px">HOLD WHILE I TALK ON</button>
+    <button class="mini" id="notesBtn" style="width:100%;margin-top:6px">SAVE MY FEEDBACK FOR AI SUMMARIES ON</button>
     <button class="mini" id="cutBtn" style="width:100%;margin-top:6px">CUT OFF WHEN I TALK ON</button>
     <div class="vol">CUT-OFF SENSITIVITY <input type="range" id="cutSens" min="1" max="10" value="5"> <span id="cutSensN">5</span></div>
     <div class="two"><button class="mini" id="budTest">TEST VOICE</button><button class="mini shut" id="budShut">SHUT UP</button></div>
@@ -429,8 +430,28 @@ async function budSend(blob, ms) {
     if (j.command) { try { speak = await vcHandle(j, blob); } catch (e) { speak = false; budLog("VOICE", "error: " + (e.message || e)); } }
     if (speak && j.url && bud.on && Date.now() > bud.speakingUntil) await budSpeak(j);
     if (j.sfx) vcAutoSfx(j.sfx);
+    if (j.heard && j.heard !== "silence") noteSend(blob, ms);                      // write down what he said about the song, for the admin's AI summary
   } catch (e) { budLog("ERROR", String(e)); }
   finally { bud.inflight--; }
+}
+/* NOTES FOR THE AI SUMMARY: the same clip also goes to buddy-notes, which writes down illmind's own words (never lyrics, never Ape).
+   They are saved against the song playing on Nero, so the admin can sum up what he thought of each track. Only while a song is
+   playing and no video is on screen. It runs beside the brain, so Ape is not slowed down. */
+const NOTES_URL = "https://xosofmhvgnxschaitgnb.supabase.co/functions/v1/buddy-notes", NOTES_SAVE = "https://zlujvgqnvrhxrhkefgqr.supabase.co/functions/v1/nero-admin";
+const notes = { on: true, busy: 0, n: 0, off: false };
+try { notes.on = localStorage.getItem("bud_notes") !== "0"; } catch (e) {}
+function notesDraw() { const b = $("notesBtn"); b.classList.toggle("sel", notes.on); b.textContent = "SAVE MY FEEDBACK FOR AI SUMMARIES " + (notes.on ? "ON" + (notes.n ? " · " + notes.n + " SAVED" : "") : "OFF"); }
+async function noteSend(blob, ms) {
+  const song = nero; if (!notes.on || notes.off || !song || !song.id || scene.id !== "live" || notes.busy >= 2) return;
+  notes.busy++;
+  try {
+    const j = await (await fetch(NOTES_URL, { method: "POST", headers: { "content-type": bud.mime.split(";")[0], "x-rating-key": KEY, "x-meta": b64({ sec: Math.round(ms / 1000), song: song.song || "", artist: song.name || "" }) }, body: blob })).json();
+    if (!j.ok) { if (j.error === "daily_cap") { notes.off = true; budLog("", "Today's limit for saving your feedback is reached. Ape carries on as normal."); } return; }
+    if (!j.said || j.said.length < 3) return;
+    const r = await fetch(NOTES_SAVE, { method: "POST", headers: { "content-type": "application/json", "x-rating-key": KEY }, body: JSON.stringify({ said: { song_id: song.id, song: song.song || "", artist: song.name || "", text: j.said } }) });
+    if (r.ok) { notes.n++; notesDraw(); }
+  } catch (e) {}
+  finally { notes.busy--; }
 }
 function budChunk() {                                  // start recording the next clip
   if (!bud.on) return;
@@ -509,6 +530,8 @@ $("budTest").onclick = async () => {
     if (!j.ok) throw new Error(j.error); await budSpeak(j);
   } catch (e) { budLog("ERROR", String(e.message || e)); }
 };
+$("notesBtn").onclick = () => { notes.on = !notes.on; try { localStorage.setItem("bud_notes", notes.on ? "1" : "0"); } catch (e) {} notesDraw(); };
+notesDraw();
 $("budGain").addEventListener("input", e => { if (bud.gain) bud.gain.gain.value = +e.target.value; });
 /* The buddy is the helmet (Trooper) again. Once, on each device that was switched to Chip, put his name and voice back. */
 try { if (localStorage.getItem("bud_is_chip")) { localStorage.removeItem("bud_is_chip"); localStorage.setItem("bud_name", "Trooper"); localStorage.setItem("bud_voice", "Charon"); } } catch (e) {}

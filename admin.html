@@ -99,6 +99,10 @@
   details.spin.mini { padding: 0; margin-top: 6px; } details.spin.mini > summary { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 9px 12px; cursor: pointer; list-style: none; } details.spin.mini > summary::-webkit-details-marker { display: none; }
   .mini summary b { font-weight: 700; } .mini summary small { color: var(--dim); font-size: 11px; } .mini summary .st { margin-top: 0; } .mini .body { padding: 0 12px 12px; }
   .tag { font-size: 10px; font-weight: 700; letter-spacing: .12em; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--dim); margin-left: auto; white-space: nowrap; } .tag.auto { color: #06110a; background: var(--green); border-color: var(--green); }
+  .ais { margin-bottom: 10px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--cyan); background: rgba(90, 215, 255, .05); }
+  .ais h4 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .14em; color: var(--cyan); }
+  .ais ul { margin: 0; padding: 0 0 0 18px; line-height: 1.6; } .ais li { margin: 2px 0; } .ais .dim { color: var(--dim); line-height: 1.6; }
+  .ais .acts { margin-top: 10px; } .ais .raw { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #070c09; border: 1px dashed var(--line); max-height: 260px; overflow: auto; line-height: 1.6; } .ais .raw small { color: var(--dim); margin-right: 8px; }
   .claim { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #070c09; border: 1px dashed var(--line); line-height: 1.7; } .claim span { color: var(--dim); }
   .pzrow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr) 70px 58px 122px 26px auto auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
   .pzrow .dl { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; margin: -2px 0 4px; } .pzrow .dl input[type=text] { flex: 1; } .pzrow .dl label { display: flex; gap: 6px; align-items: center; color: var(--dim); font-size: 12px; white-space: nowrap; }
@@ -270,8 +274,8 @@ function fillStreamSelect(sel) {
   el.value = D.streams.some(s => s.id === keep) ? keep : "all"; UI.stream = el.value;
 }
 
-async function api(method, body) {
-  const r = await fetch(ADMIN_URL, { method, headers: { "content-type": "application/json", "x-rating-key": KEY }, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+async function api(method, body, qs) {
+  const r = await fetch(ADMIN_URL + (qs || ""), { method, headers: { "content-type": "application/json", "x-rating-key": KEY }, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
   const j = await r.json(); if (!j.ok) throw new Error(j.error || "failed"); return j;
 }
 async function wheelApi(method, body) {
@@ -373,12 +377,13 @@ const DRAW = {
       const d = new Date(r.first_rated_at), o = r.overall;
       html += `<div class="row item${UI.open === r.id ? " open" : ""}" data-id="${r.id}">
         <div class="when">${esc(fmtTime(d))}<br>${esc(d.toLocaleDateString(undefined, { month: "numeric", day: "numeric" }))}</div>
-        <div class="song"><b>${esc(r.song) || "(no title)"}</b><i>${esc(r.artist)}${r.note ? " · 📝" : ""}</i></div>
+        <div class="song"><b>${esc(r.song) || "(no title)"}</b><i>${esc(r.artist)}${r.note ? " · 📝" : ""}${r.ai_summary || r.said_n ? " · 🎙" : ""}</i></div>
         ${CATS.map(c => scoreCell(r.scores?.[c[0]])).join("")}
         <div class="ov">${num(o) ? `<span class="dot" style="background:${colour(o)}"></span><span class="big">${o}</span><span class="tier">${tierName(o)}</span>` : `<span class="big" style="color:var(--dim)">—</span>`}</div>
         <div class="star">${r.placement ? "★" : ""}</div>
         <div class="edit">
           <div class="cats">${CATS.map(c => `<div><small style="color:var(--dim);letter-spacing:.1em">${c[1]}</small>${scoreCell(r.scores?.[c[0]])}</div>`).join("")}</div>
+          <div class="ais" data-ai="${r.id}">${aiBox(r)}</div>
           <textarea placeholder="Private note about this song (only you see it)">${esc(r.note)}</textarea>
           <div class="acts"><button class="btn" data-a="save">SAVE NOTE</button><button class="btn${r.placement ? " on" : ""}" data-a="place">★ PLACEMENT READY</button>
             <span style="color:var(--dim)">OVERALL</span><input type="number" min="0" max="100" value="${num(o) ? o : ""}"><button class="btn" data-a="overall">SET</button>
@@ -613,12 +618,45 @@ $("fSearch").oninput = e => { UI.search = e.target.value; DRAW.ratings(); };
 $("fPlace").onclick = e => { UI.place = !UI.place; e.currentTarget.classList.toggle("on", UI.place); DRAW.ratings(); };
 $("refresh").onclick = () => { load(); nero(); };
 $("keyin").addEventListener("change", e => { KEY = e.target.value.trim(); try { localStorage.setItem("rating_key", KEY); } catch (x) {} load(); });
+/* AI SUMMARY: while a song plays on stream, the control page writes down what illmind says (buddy-notes). Here those words are
+   summed up per song. The summary is made the first time the song is opened, saved, and made again only if more was said since. */
+const NOTES_URL = "https://xosofmhvgnxschaitgnb.supabase.co/functions/v1/buddy-notes";
+const AI = { busy: {}, err: {}, raw: {}, lines: {} };
+function aiBox(r) {
+  const id = r.id, when = r.ai_summary_at ? fmtDay(new Date(r.ai_summary_at)) : "";
+  const bullets = String(r.ai_summary || "").split(/\n+|(?=•)/).map(l => l.replace(/^[•\-\s]+/, "").trim()).filter(Boolean);
+  let h = `<h4>🎙 AI SUMMARY · WHAT YOU SAID ABOUT THIS TRACK</h4>`;
+  if (AI.busy[id]) h += `<div class="dim">Reading what you said and writing the summary…</div>`;
+  else if (bullets.length) h += `<ul>${bullets.map(b => `<li>${esc(b)}</li>`).join("")}</ul>`;
+  else if (r.said_n) h += `<div class="dim">${esc(AI.err[id] || "No summary yet.")}</div>`;
+  else h += `<div class="dim">Nothing was written down for this song. Your words are only saved from December 10, 2026 on, while Ape's EARS are on and the song is the one playing on Nero.</div>`;
+  if (AI.err[id] && bullets.length) h += `<div class="dim" style="color:var(--red)">${esc(AI.err[id])}</div>`;
+  if (r.said_n) h += `<div class="acts"><button class="btn" data-a="ai"${AI.busy[id] ? " disabled" : ""}>${bullets.length ? "WRITE IT AGAIN" : "WRITE SUMMARY"}</button><button class="btn" data-a="raw">${AI.raw[id] ? "HIDE" : "SHOW"} MY EXACT WORDS (${r.said_n})</button>
+    <span class="dim" style="font-size:11px">${bullets.length ? "made by AI from " + (r.ai_summary_n || 0) + " piece" + (r.ai_summary_n === 1 ? "" : "s") + " of what you said" + (when ? " · " + esc(when) : "") + ". It can get things wrong." : ""}</span></div>`;
+  if (AI.raw[id] && AI.lines[id]) h += `<div class="raw">${AI.lines[id].length ? AI.lines[id].map(l => `<div><small>${esc(fmtTime(new Date(l.at)))}</small>${esc(l.text)}</div>`).join("") : "Nothing saved."}</div>`;
+  return h;
+}
+function aiPaint(r) { const el = document.querySelector(`.ais[data-ai="${r.id}"]`); if (el) el.innerHTML = aiBox(r); }
+async function aiSum(r, again) {
+  const id = r.id; if (AI.busy[id] || !r.said_n) return;
+  AI.busy[id] = true; AI.err[id] = ""; aiPaint(r);
+  try {
+    const lines = (await api("GET", null, "?said=" + encodeURIComponent(r.song_id))).lines; AI.lines[id] = lines;
+    if (!lines.length) throw new Error("nothing was written down for this song");
+    const q = await fetch(NOTES_URL, { method: "POST", headers: { "content-type": "application/json", "x-rating-key": KEY }, body: JSON.stringify({ summarize: { song: r.song, artist: r.artist, scores: r.scores, overall: r.overall, placement: r.placement, lines: lines.map(l => l.text) } }) });
+    const j = await q.json(); if (!j.ok) throw new Error(j.error === "daily_cap" ? "today's summary limit is reached" : j.error || "failed");
+    const u = await api("POST", { update: { id, summary: j.summary, summary_n: lines.length } }); Object.assign(r, u.row, { said_n: Math.max(r.said_n, lines.length) });
+  } catch (x) { AI.err[id] = "Could not write the summary: " + x.message; }
+  AI.busy[id] = false; aiPaint(r);
+}
 $("rTable").onclick = async e => {
   const head = e.target.closest(".row.head span[data-s]");
   if (head) { const k = head.dataset.s; if (UI.sort === k) UI.dir *= -1; else { UI.sort = k; UI.dir = k === "song" ? 1 : -1; } return DRAW.ratings(); }
   const row = e.target.closest(".row.item"); if (!row) return;
   const id = +row.dataset.id, r = D.ratings.find(x => x.id === id), act = e.target.dataset.a;
-  if (!act) { if (e.target.closest(".edit")) return; UI.open = UI.open === id ? null : id; return DRAW.ratings(); }
+  if (!act) { if (e.target.closest(".edit")) return; UI.open = UI.open === id ? null : id; DRAW.ratings(); if (UI.open === id && r.said_n > (r.ai_summary_n || 0)) aiSum(r); return; }
+  if (act === "ai") return aiSum(r, true);
+  if (act === "raw") { AI.raw[id] = !AI.raw[id]; if (AI.raw[id] && !AI.lines[id]) { try { AI.lines[id] = (await api("GET", null, "?said=" + encodeURIComponent(r.song_id))).lines; } catch (x) { AI.raw[id] = false; alert("Could not load that: " + x.message); } } return aiPaint(r); }
   try {
     if (act === "del") {
       if (!confirm(`Delete the rating for "${r.song}" by ${r.artist}?\nThis cannot be undone.`)) return;

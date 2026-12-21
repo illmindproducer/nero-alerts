@@ -1003,7 +1003,7 @@ function cutTick() {
 }
 $("cutBtn").onclick = () => { cut.on = !cut.on; if (cut.on) { cut.a = null; cut.n = 0; } cutSave(); cutDraw();       // switching it back on makes it learn the room again
   budLog("", cut.on ? "Cut-off on. Stay quiet through his next line so it can learn how loud he is here." : "Cut-off off. He will finish his lines."); };
-cutDraw(); setInterval(cutTick, 40); setInterval(cutDraw, 500);
+setTimeout(cutDraw, 0); setInterval(cutTick, 40); setInterval(cutDraw, 500);   // not drawn straight away: once the room is learned, drawing looks at the music check further down this file, which does not exist yet at this point
 
 /* HOLD WHILE I TALK: chat replies wait for illmind to stop talking. The microphone level is watched 10 times a second
    (the ears' microphone when ears are on; otherwise a level-only microphone that records nothing and sends nothing).

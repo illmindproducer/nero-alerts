@@ -71,6 +71,8 @@ function showDeliver(text) {
     else part.split("\n").forEach((ln, i) => { if (i) box.append(document.createElement("br")); box.append(ln); }); });
   box.style.display = "block";
 }
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const size = mb => !mb ? "" : mb >= 1000 ? " · " + (mb / 1024).toFixed(1) + " GB" : " · " + mb + " MB";
 const say = (t, cls) => { $("msg").textContent = t; $("msg").className = "msg " + (cls || ""); };
 function field([key, label, type, req, half]) {
   const tag = type === "area" ? `<textarea name="${key}" ${req ? "required" : ""} maxlength="400"></textarea>` : `<input name="${key}" type="${type}" ${req ? "required" : ""} maxlength="200" autocomplete="${{ name: "name", email: "email", address1: "address-line1", address2: "address-line2", city: "address-level2", state: "address-level1", zip: "postal-code", country: "country-name", phone: "tel" }[key] || "off"}">`;
@@ -93,9 +95,13 @@ function field([key, label, type, req, half]) {
       sub.after(a); return;
     }
   }
-  sub.append("Congrats", j.winner ? ", " : "", Object.assign(document.createElement("b"), { textContent: j.winner || "" }), "! ", INTRO[j.kind] || "Fill this in to claim it.", j.claimed ? " You already sent your details; sending again replaces them." : "");
+  const isSkip = j.kind === "submission" && /skip/i.test(j.prize || "") && !/throne/i.test(j.prize || "");   // a free Skip moves the track up; a free Throne takes it to the front
+  const bump = isSkip ? "gets a free Skip and moves up the line" : "gets bumped to the front of the line";
+  const pickOne = Array.isArray(j.choices) && j.choices.length;   // a prize where the winner chooses one thing from a list (a BLAP KIT)
+  sub.append("Congrats", j.winner ? ", " : "", Object.assign(document.createElement("b"), { textContent: j.winner || "" }), "! ", pickOne ? "Pick the one you want and tell us where to send it. You get one pick, so choose well." : isSkip ? "Your next track on the stream " + bump + ". Just confirm the name you submit under." : INTRO[j.kind] || "Fill this in to claim it.", j.claimed ? " You already sent your details; sending again replaces them." : "");
   const fields = [F.name, F.email, ...(F[j.kind] || [])].map(field); let html = "";
   for (let i = 0; i < fields.length; i++) { if (fields[i].half && fields[i + 1] && fields[i + 1].half) { html += `<div class="two">${fields[i].html}${fields[i + 1].html}</div>`; i++; } else html += fields[i].html; }
+  if (pickOne) html += `<label>Your pick<select name="item_id" required><option value="">Choose one…</option>${j.choices.map(c => `<option value="${esc(c.id)}">${esc(c.name)}${esc(size(Number(c.mb)))}</option>`).join("")}</select></label>`;
   $("form").innerHTML = html + `<button type="submit">${j.kind === "submission" ? "CONFIRM" : "CLAIM MY PRIZE"}</button>`; $("form").style.display = "block"; $("fine").style.display = "block";
   $("form").elements.name.value = j.winner || "";
   $("form").onsubmit = async e => {
@@ -105,7 +111,7 @@ function field([key, label, type, req, half]) {
     const btn = form.querySelector("button"); btn.disabled = true; btn.textContent = "SENDING…"; say("");
     try { const r = await (await fetch(WHEEL_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ claim: { token: TOKEN, data } }) })).json();
       if (!r.ok) throw new Error(r.error || "It didn't go through.");
-      form.style.display = "none"; $("fine").style.display = "none"; $("sub").textContent = ""; say(r.deliver ? "Got it. Your prize is below, and it's on its way to your email too." : j.kind === "submission" ? "Got it. The next time you submit a track on the stream under that name, it gets bumped to the front of the line." : "Got it. Your details are in, and illmind will be in touch about your prize.", "ok"); showDeliver(r.deliver);
+      form.style.display = "none"; $("fine").style.display = "none"; $("sub").textContent = ""; say(r.deliver ? "Got it. Your prize is below, and it's on its way to your email too." : j.kind === "submission" ? "Got it. The next time you submit a track on the stream under that name, it " + bump + "." : "Got it. Your details are in, and illmind will be in touch about your prize.", "ok"); showDeliver(r.deliver);
     } catch (x) { btn.disabled = false; btn.textContent = j.kind === "submission" ? "CONFIRM" : "CLAIM MY PRIZE"; say(x.message + " Please try again.", "err"); }
   };
 })();

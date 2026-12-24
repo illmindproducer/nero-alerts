@@ -288,7 +288,7 @@ const selfDone = s => s.prize_kind === "submission" || (s.prize_kind === "member
 /* where a winner stands, in plain words */
 function spinStage(s) {
   if (s.prize_kind === "submission") {            // a free Throne is a pass: it flags itself on the control page and closes when their song plays
-    if (s.status === "fulfilled") return ["done", s.pass?.used ? "DONE · THRONE USED" : "DONE · PRIZE SENT"];
+    if (s.status === "fulfilled") return ["done", s.pass?.used ? "DONE · PASS USED" : "DONE · PRIZE SENT"];
     if (s.status === "claimed" || s.status === "emailed") return ["wait", "PASS OPEN · FLAGS ITSELF WHEN THEY SUBMIT"];
   }
   if (s.prize_kind === "membership") {            // the club sets itself up under the email on file and emails the winner; no form needed
@@ -305,7 +305,7 @@ function spinStage(s) {
 }
 /* prize types, in the order they are listed, with the big label and colour each one gets */
 const KORD = ["physical", "digital", "social", "call", "membership", "submission"];
-const KDO = { physical: ["SHIP IT", "var(--orange)"], digital: ["SEND IT", "var(--cyan)"], social: ["SHOUT OUT", "#ff7ad9"], call: ["1 ON 1 CALL", "var(--gold)"], membership: ["MEMBERSHIP", "var(--green)"], submission: ["FREE THRONE", "#b28dff"] };
+const KDO = { physical: ["SHIP IT", "var(--orange)"], digital: ["SEND IT", "var(--cyan)"], social: ["SHOUT OUT", "#ff7ad9"], call: ["1 ON 1 CALL", "var(--gold)"], membership: ["MEMBERSHIP", "var(--green)"], submission: ["FREE PASS", "#b28dff"] };
 const OPEN = new Set();                                      // which rows he has opened, so a refresh does not close them
 let WQ = "";
 function todoHelp(s) {                                       // one plain sentence: what illmind does next for this winner

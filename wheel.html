@@ -236,7 +236,7 @@ function cfFrame(now) {
    Five seconds after the winner card, a TV drops in front of the wheel and plays the 20-second video for that prize.
    The video is picked from the prize's name, so a renamed prize still finds it; a prize with no video simply skips this.
    Add ?video=0 to the link to switch the videos off. */
-const PRIZE_VIDEOS = [[/throne/i, "throne"], [/beat/i, "beat"], [/sound\s*pack/i, "soundpack"], [/zoom|video call|1[\s-]*on[\s-]*1|one on one/i, "zoom"], [/vip|club/i, "vip"], [/insta|shout/i, "instagram"]];
+const PRIZE_VIDEOS = [[/1 month|free skip|blap kit|vault|loop pack/i, null] /* newer prizes have no clip yet: no TV */, [/throne/i, "throne"], [/beat/i, "beat"], [/sound\s*pack/i, "soundpack"], [/zoom|video call|1[\s-]*on[\s-]*1|one on one/i, "zoom"], [/vip|club/i, "vip"], [/insta|shout/i, "instagram"]];
 function prizeVideo(sp) { if (qs.get("video") === "0") return null; const t = (sp.name || "") + " " + (sp.label || ""), m = PRIZE_VIDEOS.find(([re]) => re.test(t)); return m ? m[1] : null; }
 let tvOn = false, pv = null;
 /* The prize clips are NOT played as video. The browser inside Streamlabs kept the sound of a <video> going but, at random,

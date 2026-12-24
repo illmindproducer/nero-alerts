@@ -198,14 +198,14 @@
         <p class="note">This is what START counts down from, and it stays saved for next time. Once the clock is running, use the + and − buttons to change the time left.</p></div>
       <div class="card"><h3>HOW BIG THE CLOCK IS</h3>
         <div class="filters" style="margin-top:0"><select id="mSize" aria-label="Size"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></div>
-        <p class="note">The clock always sits in the <b>dead centre</b> of the source, and the two alerts play in a square around it. Move it by cropping and dragging the source in Streamlabs.</p></div>
+        <p class="note">The clock always sits in the <b>dead centre</b> of the source and never changes shape. Both alerts and the last-ten-seconds numbers play <b>inside the clock</b>, so nothing spills out. Changing the size here means cropping again.</p></div>
       <div class="card"><h3>TRY THE ALERTS</h3>
         <div class="filters" style="margin-top:0"><button class="btn" data-m="test" data-n="warn">PLAY 10 MINUTE WARNING</button><button class="btn" data-m="test" data-n="end">PLAY TIME IS UP</button></div>
         <p class="note"><b>These play on stream</b> if the timer source is live in Streamlabs. They do not touch the clock.</p></div>
     </div>
     <div class="card" style="margin-top:14px"><h3>BROWSER SOURCE FOR STREAMLABS</h3>
-      <div class="lnk"><div>Countdown timer<small>1920 × 1080, crop to the middle square</small></div><code id="mUrl"></code><button class="btn" id="mCopy">COPY</button></div>
-      <p class="note">Add it once as a new <b>Browser Source</b> at 1920 × 1080, on top of your other sources. Everything happens in the <b>middle square</b> (1080 × 1080), so you can crop <b>420 off the left and 420 off the right</b>, then drag and resize that square wherever you want it, on the wide scene and the phone scene. Crop the same amount from opposite sides and it stays even. To hear the alerts: Advanced Audio → Audio Monitoring → “Monitor and Output”.</p></div>
+      <div class="lnk"><div>Countdown timer<small>1920 × 1080, crop to the clock</small></div><code id="mUrl"></code><button class="btn" id="mCopy">COPY</button></div>
+      <p class="note">Add it once as a new <b>Browser Source</b> at 1920 × 1080, on top of your other sources. Everything happens <b>inside the clock</b> in the middle, so crop right up to it: hold <b>Alt</b> and drag each edge in, or at Medium size type <b>463 left, 463 right, 300 top, 300 bottom</b>. Then drag and resize it wherever you want, on the wide scene and the phone scene. To hear the alerts: Advanced Audio → Audio Monitoring → “Monitor and Output”.</p></div>
   </div>
 
   <div class="view" data-v="system">

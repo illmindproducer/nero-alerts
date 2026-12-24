@@ -196,17 +196,16 @@
         <div class="filters" style="margin-top:0"><input type="number" id="mMin" min="1" max="720" step="1" style="width:90px;height:32px;border-radius:8px;border:1px solid var(--line);background:#070c09;padding:0 10px;outline:0"><span class="note">minutes</span><button class="btn on" data-m="set">SAVE</button></div>
         <div class="filters"><button class="btn" data-m="preset" data-n="60">1 HOUR</button><button class="btn" data-m="preset" data-n="90">1½ HOURS</button><button class="btn" data-m="preset" data-n="120">2 HOURS</button><button class="btn" data-m="preset" data-n="180">3 HOURS</button></div>
         <p class="note">This is what START counts down from, and it stays saved for next time. Once the clock is running, use the + and − buttons to change the time left.</p></div>
-      <div class="card"><h3>WHERE IT SITS ON SCREEN</h3>
-        <div class="filters" style="margin-top:0"><select id="mPos" aria-label="Position"><option value="tl">Top left</option><option value="tc">Top middle</option><option value="tr">Top right</option><option value="bl">Bottom left</option><option value="bc">Bottom middle</option><option value="br">Bottom right</option></select>
-          <select id="mSize" aria-label="Size"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></div>
-        <p class="note">Changes show on stream within a couple of seconds. The two alerts always fill the whole screen.</p></div>
+      <div class="card"><h3>HOW BIG THE CLOCK IS</h3>
+        <div class="filters" style="margin-top:0"><select id="mSize" aria-label="Size"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></div>
+        <p class="note">The clock always sits in the <b>dead centre</b> of the source, and the two alerts play in a square around it. Move it by cropping and dragging the source in Streamlabs.</p></div>
       <div class="card"><h3>TRY THE ALERTS</h3>
         <div class="filters" style="margin-top:0"><button class="btn" data-m="test" data-n="warn">PLAY 10 MINUTE WARNING</button><button class="btn" data-m="test" data-n="end">PLAY TIME IS UP</button></div>
         <p class="note"><b>These play on stream</b> if the timer source is live in Streamlabs. They do not touch the clock.</p></div>
     </div>
     <div class="card" style="margin-top:14px"><h3>BROWSER SOURCE FOR STREAMLABS</h3>
-      <div class="lnk"><div>Countdown timer<small>Full screen: 1920 × 1080</small></div><code id="mUrl"></code><button class="btn" id="mCopy">COPY</button></div>
-      <p class="note">Add it once as a new <b>Browser Source</b> at 1920 × 1080, on top of your other sources. To hear the alerts: Advanced Audio → Audio Monitoring → “Monitor and Output”.</p></div>
+      <div class="lnk"><div>Countdown timer<small>1920 × 1080, crop to the middle square</small></div><code id="mUrl"></code><button class="btn" id="mCopy">COPY</button></div>
+      <p class="note">Add it once as a new <b>Browser Source</b> at 1920 × 1080, on top of your other sources. Everything happens in the <b>middle square</b> (1080 × 1080), so you can crop <b>420 off the left and 420 off the right</b>, then drag and resize that square wherever you want it, on the wide scene and the phone scene. Crop the same amount from opposite sides and it stays even. To hear the alerts: Advanced Audio → Audio Monitoring → “Monitor and Output”.</p></div>
   </div>
 
   <div class="view" data-v="system">
@@ -588,7 +587,7 @@ function timerLive() {
   $("mStart").textContent = TM.state === "idle" ? "START TIMER" : "RESTART FROM FULL"; $("mStart").classList.toggle("on", TM.state === "idle");
   $("mPause").style.display = run && !done ? "" : "none"; $("mResume").style.display = TM.state === "paused" ? "" : "none"; $("mReset").style.display = TM.state === "idle" ? "none" : "";
 }
-function timerForm() { if (!TM) return; if (document.activeElement !== $("mMin")) $("mMin").value = Math.round(TM.duration / 60); $("mPos").value = TM.pos; $("mSize").value = TM.size; }
+function timerForm() { if (!TM) return; if (document.activeElement !== $("mMin")) $("mMin").value = Math.round(TM.duration / 60); $("mSize").value = TM.size; }
 DRAW.timer = async () => {
   $("mUrl").textContent = SITE + "timer.html";
   try { await timerApi(); timerForm(); timerLive(); } catch (e) { $("mMsg").textContent = "Could not load the timer: " + e.message; }
@@ -608,7 +607,7 @@ document.querySelector('[data-v="timer"]').onclick = async e => {
     timerForm(); timerLive();
   } catch (x) { alert(x.message); }
 };
-$("mPos").onchange = $("mSize").onchange = async () => { try { await timerApi({ look: { pos: $("mPos").value, size: $("mSize").value } }); } catch (x) { alert(x.message); } };
+$("mSize").onchange = async () => { try { await timerApi({ look: { size: $("mSize").value } }); } catch (x) { alert(x.message); } };
 setInterval(() => { if (UI.tab === "timer" && !document.hidden) timerLive(); }, 500);
 setInterval(() => { if (UI.tab === "timer" && !document.hidden) timerApi().then(timerForm).catch(() => {}); }, 5000);
 
